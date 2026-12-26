@@ -4,6 +4,7 @@ import {
   MAP_ROWS,
   TILE_SIZE,
   ROOMS,
+  SPAWN_POINT,
   buildMapGrid,
 } from './campusMap';
 
@@ -18,6 +19,8 @@ const TILE_COLORS = {
   study_b: 0x312e81,
 };
 
+const PLAYER_SPEED = 180;
+
 export default class CampusScene extends Phaser.Scene {
   constructor() {
     super({ key: 'CampusScene' });
@@ -25,9 +28,13 @@ export default class CampusScene extends Phaser.Scene {
 
   create() {
     const grid = buildMapGrid();
+    this.walls = this.physics.add.staticGroup();
+
     this.drawMap(grid);
     this.drawDecorations();
     this.drawLabels();
+    this.createLocalPlayer();
+    this.setupControls();
   }
 
   drawMap(grid) {
@@ -42,6 +49,7 @@ export default class CampusScene extends Phaser.Scene {
 
         if (tileType === 'wall') {
           rect.setStrokeStyle(1, 0x475569, 0.9);
+          this.walls.add(rect);
           // Subtle inner top bevel
           this.add.rectangle(x, y - 10, TILE_SIZE - 4, 4, 0x64748b, 0.45);
         } else if (tileType === 'door') {
@@ -89,5 +97,63 @@ export default class CampusScene extends Phaser.Scene {
         })
         .setOrigin(0.5);
     }
+  }
+
+  createLocalPlayer() {
+    const playerName = this.registry.get('playerName') || 'Student';
+
+    this.player = this.add
+      .circle(SPAWN_POINT.x, SPAWN_POINT.y, 11, 0x38bdf8)
+      .setStrokeStyle(2, 0xffffff)
+      .setDepth(10);
+
+    this.physics.add.existing(this.player);
+    this.player.body.setCircle(11);
+    this.player.body.setCollideWorldBounds(true);
+
+    this.playerLabel = this.add
+      .text(SPAWN_POINT.x, SPAWN_POINT.y - 22, playerName, {
+        fontFamily: 'Inter, Segoe UI, sans-serif',
+        fontSize: '12px',
+        fontStyle: 'bold',
+        color: '#ffffff',
+        backgroundColor: 'rgba(15, 23, 42, 0.8)',
+        padding: { x: 5, y: 2 },
+      })
+      .setOrigin(0.5)
+      .setDepth(11);
+
+    this.physics.add.collider(this.player, this.walls);
+  }
+
+  setupControls() {
+    this.cursors = this.input.keyboard.createCursorKeys();
+    this.wasd = this.input.keyboard.addKeys({
+      up: Phaser.Input.Keyboard.KeyCodes.W,
+      down: Phaser.Input.Keyboard.KeyCodes.S,
+      left: Phaser.Input.Keyboard.KeyCodes.A,
+      right: Phaser.Input.Keyboard.KeyCodes.D,
+    });
+  }
+
+  update() {
+    if (!this.player || !this.player.body) return;
+
+    let vx = 0;
+    let vy = 0;
+
+    if (this.cursors.left.isDown || this.wasd.left.isDown) vx -= 1;
+    if (this.cursors.right.isDown || this.wasd.right.isDown) vx += 1;
+    if (this.cursors.up.isDown || this.wasd.up.isDown) vy -= 1;
+    if (this.cursors.down.isDown || this.wasd.down.isDown) vy += 1;
+
+    if (vx !== 0 && vy !== 0) {
+      const norm = Math.SQRT1_2;
+      vx *= norm;
+      vy *= norm;
+    }
+
+    this.player.body.setVelocity(vx * PLAYER_SPEED, vy * PLAYER_SPEED);
+    this.playerLabel.setPosition(this.player.x, this.player.y - 22);
   }
 }

@@ -76,8 +76,10 @@ export default function App() {
 
       <main className="campus-main">
         <div className="campus-stage">
-          <CampusCanvas />
-          <p className="campus-hint">25 × 18 tiles (32px each) — Zenith HQ Campus Map</p>
+          <CampusCanvas playerName={playerName} />
+          <p className="campus-hint">
+            Use Arrow keys or WASD to move around Zenith HQ
+          </p>
         </div>
       </main>
     </div>
