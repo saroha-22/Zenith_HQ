@@ -1,122 +1,86 @@
-import { useState } from 'react'
-import heroImg from './assets/hero.png'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
-import './App.css'
+import { useState } from 'react';
 
-function App() {
-  const [count, setCount] = useState(0)
+export default function App() {
+  const [nameInput, setNameInput] = useState('');
+  const [playerName, setPlayerName] = useState('');
+  const [error, setError] = useState('');
+
+  const handleEnter = (e) => {
+    e.preventDefault();
+    const trimmed = nameInput.trim();
+    if (!trimmed) {
+      setError('Please enter your name to enter the campus.');
+      return;
+    }
+    setError('');
+    setPlayerName(trimmed);
+  };
+
+  const handleLeave = () => {
+    setPlayerName('');
+    setNameInput('');
+    setError('');
+  };
+
+  if (!playerName) {
+    return (
+      <main className="entry-screen">
+        <section className="entry-card">
+          <span className="entry-badge">2D Virtual College Campus</span>
+          <h1 className="entry-title">Zenith HQ</h1>
+          <p className="entry-subtitle">
+            Explore the campus, meet classmates, and collaborate in study rooms.
+          </p>
+
+          <form className="entry-form" onSubmit={handleEnter}>
+            <label className="entry-label" htmlFor="student-name">
+              Your Name
+            </label>
+            <input
+              id="student-name"
+              className="entry-input"
+              type="text"
+              placeholder="e.g. Alex"
+              maxLength={20}
+              value={nameInput}
+              onChange={(e) => setNameInput(e.target.value)}
+              autoFocus
+            />
+            {error && <p className="entry-error">{error}</p>}
+            <button className="entry-button" type="submit">
+              Enter Campus
+            </button>
+          </form>
+        </section>
+      </main>
+    );
+  }
 
   return (
-    <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
+    <div className="campus-shell">
+      <header className="campus-header">
+        <div className="campus-brand">
+          <h1>Zenith HQ</h1>
+          <span className="campus-tag">Virtual Campus</span>
         </div>
-        <div>
-          <h1>Get started</h1>
-          <p>
-            Edit <code>src/App.jsx</code> and save to test <code>HMR</code>
-          </p>
+        <div className="campus-user">
+          <span>
+            Signed in as <strong>{playerName}</strong>
+          </span>
+          <button className="leave-button" type="button" onClick={handleLeave}>
+            Leave Campus
+          </button>
         </div>
-        <button
-          type="button"
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
-        >
-          Count is {count}
-        </button>
-      </section>
+      </header>
 
-      <div className="ticks"></div>
-
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
-          </ul>
+      <main className="campus-main">
+        <div className="campus-stage">
+          <div className="campus-placeholder">
+            <h2>Welcome to Zenith HQ, {playerName}!</h2>
+            <p>Campus map loading next...</p>
+          </div>
         </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
-      </section>
-
-      <div className="ticks"></div>
-      <section id="spacer"></section>
-    </>
-  )
+      </main>
+    </div>
+  );
 }
-
-export default App
