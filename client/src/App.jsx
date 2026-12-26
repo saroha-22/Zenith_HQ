@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { io } from 'socket.io-client';
 import CampusCanvas from './components/CampusCanvas';
 import { STUDY_ROOMS } from './game/campusMap';
+import { supabase } from './utils/supabase';
 
 const SERVER_URL = import.meta.env.VITE_SERVER_URL || 'http://localhost:3001';
 const STUDY_ROOM_NAMES = new Set(STUDY_ROOMS.map((r) => r.name));
@@ -17,6 +18,33 @@ function savedAvatar() {
     // storage unavailable or empty
   }
   return { color: COLORS[0], face: FACES[0] };
+}
+
+// Load this browser's saved profile (null if there is none yet)
+async function loadProfile() {
+  const { data: { session } } = await supabase.auth.getSession();
+  if (!session) return null;
+  const { data, error } = await supabase
+    .from('profiles')
+    .select('name, color, face')
+    .eq('id', session.user.id)
+    .maybeSingle();
+  if (error) throw error;
+  return data;
+}
+
+// Sign in as a guest if needed, then save the name and avatar
+async function saveProfile(name, avatar) {
+  let { data: { session } } = await supabase.auth.getSession();
+  if (!session) {
+    const { data, error } = await supabase.auth.signInAnonymously();
+    if (error) throw error;
+    session = data.session;
+  }
+  const { error } = await supabase
+    .from('profiles')
+    .upsert({ id: session.user.id, name, color: avatar.color, face: avatar.face });
+  if (error) throw error;
 }
 
 const pick = (on, background) => ({
@@ -37,6 +65,20 @@ export default function App() {
   const [socket, setSocket] = useState(null);
   const [players, setPlayers] = useState([]);
   const [currentRoom, setCurrentRoom] = useState('Entrance');
+  // true once the player has changed something, so a slow load can't overwrite it
+  const touched = useRef(false);
+
+  useEffect(() => {
+    loadProfile()
+      .then((profile) => {
+        if (!profile || touched.current) return;
+        setNameInput(profile.name);
+        if (COLORS.includes(profile.color) && FACES.includes(profile.face)) {
+          setAvatar({ color: profile.color, face: profile.face });
+        }
+      })
+      .catch((err) => console.warn('Could not load profile:', err.message));
+  }, []);
 
   useEffect(() => {
     if (!playerName) return;
@@ -80,11 +122,13 @@ export default function App() {
       // not essential
     }
     setPlayerName(trimmed);
+    touched.current = true;
+    // Saved in the background, so the campus opens even if Supabase is down
+    saveProfile(trimmed, avatar).catch((err) => console.warn('Could not save profile:', err.message));
   };
 
   const handleLeave = () => {
     setPlayerName('');
-    setNameInput('');
     setError('');
   };
 
@@ -109,7 +153,7 @@ export default function App() {
               placeholder="e.g. Alex"
               maxLength={20}
               value={nameInput}
-              onChange={(e) => setNameInput(e.target.value)}
+              onChange={(e) => { touched.current = true; setNameInput(e.target.value); }}
               autoFocus
             />
             <span className="entry-label">Your avatar</span>
@@ -119,13 +163,13 @@ export default function App() {
             <div style={{ display: 'flex', gap: 6, justifyContent: 'center' }}>
               {COLORS.map((c, i) => (
                 <button key={c} type="button" aria-label={`Colour ${i + 1}`} aria-pressed={avatar.color === c}
-                  style={pick(avatar.color === c, c)} onClick={() => setAvatar({ ...avatar, color: c })} />
+                  style={pick(avatar.color === c, c)} onClick={() => { touched.current = true; setAvatar({ ...avatar, color: c }); }} />
               ))}
             </div>
             <div style={{ display: 'flex', gap: 6, justifyContent: 'center' }}>
               {FACES.map((f) => (
                 <button key={f} type="button" aria-pressed={avatar.face === f}
-                  style={pick(avatar.face === f, '#0f172a')} onClick={() => setAvatar({ ...avatar, face: f })}>
+                  style={pick(avatar.face === f, '#0f172a')} onClick={() => { touched.current = true; setAvatar({ ...avatar, face: f }); }}>
                   {f}
                 </button>
               ))}
