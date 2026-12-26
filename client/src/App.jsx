@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import CampusCanvas from './components/CampusCanvas';
 
 export default function App() {
   const [nameInput, setNameInput] = useState('');
@@ -75,10 +76,8 @@ export default function App() {
 
       <main className="campus-main">
         <div className="campus-stage">
-          <div className="campus-placeholder">
-            <h2>Welcome to Zenith HQ, {playerName}!</h2>
-            <p>Campus map loading next...</p>
-          </div>
+          <CampusCanvas />
+          <p className="campus-hint">25 × 18 tiles (32px each) — Zenith HQ Campus Map</p>
         </div>
       </main>
     </div>
