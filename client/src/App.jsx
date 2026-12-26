@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import { io } from 'socket.io-client';
 import CampusCanvas from './components/CampusCanvas';
+import { STUDY_ROOMS } from './game/campusMap';
 
 const SERVER_URL = 'http://localhost:3001';
+const STUDY_ROOM_NAMES = new Set(STUDY_ROOMS.map((r) => r.name));
 
 export default function App() {
   const [nameInput, setNameInput] = useState('');
@@ -91,18 +93,18 @@ export default function App() {
     );
   }
 
+  const inStudyRoom = STUDY_ROOM_NAMES.has(currentRoom);
+
   return (
     <div className="campus-shell">
       <header className="campus-header">
         <div className="campus-brand">
           <h1>Zenith HQ</h1>
-          <span className="campus-tag">
-            {players.length} Online
-          </span>
+          <span className="campus-tag">{players.length} Online</span>
         </div>
         <div className="campus-user">
           <span>
-            Signed in as <strong>{playerName}</strong> ({currentRoom})
+            Signed in as <strong>{playerName}</strong>
           </span>
           <button className="leave-button" type="button" onClick={handleLeave}>
             Leave Campus
@@ -118,9 +120,69 @@ export default function App() {
             onRoomChange={handleRoomChange}
           />
           <p className="campus-hint">
-            Use Arrow keys or WASD to move around Zenith HQ
+            Use Arrow keys or WASD to move. Walk into Study Room A or B to join!
           </p>
         </div>
+
+        <aside className="campus-sidebar">
+          <section className="panel">
+            <h2 className="panel-title">Your Location</h2>
+            <div className={`location-box${inStudyRoom ? ' in-study' : ''}`}>
+              {inStudyRoom ? `Joined: ${currentRoom}` : currentRoom}
+            </div>
+          </section>
+
+          <section className="panel">
+            <h2 className="panel-title">
+              Online Users
+              <span className="count-pill">{players.length}</span>
+            </h2>
+            <ul className="user-list">
+              {players.map((p) => (
+                <li key={p.id} className="user-item">
+                  <span className="user-info">
+                    <span
+                      className="user-dot"
+                      style={{ backgroundColor: p.color || '#38bdf8' }}
+                    />
+                    {p.name}
+                    {socket && p.id === socket.id ? ' (You)' : ''}
+                  </span>
+                  <span className="user-room">{p.room || 'Campus'}</span>
+                </li>
+              ))}
+            </ul>
+          </section>
+
+          <section className="panel">
+            <h2 className="panel-title">
+              Study Rooms
+              <span className="count-pill">{STUDY_ROOMS.length}</span>
+            </h2>
+            <ul className="room-list">
+              {STUDY_ROOMS.map((room) => {
+                const members = players.filter((p) => p.room === room.name);
+                const isActive = currentRoom === room.name;
+                return (
+                  <li
+                    key={room.id}
+                    className={`room-card${isActive ? ' active' : ''}`}
+                  >
+                    <div className="room-card-header">
+                      <span>{room.name}</span>
+                      <span className="count-pill">{members.length}</span>
+                    </div>
+                    <p className="room-members">
+                      {members.length > 0
+                        ? members.map((m) => m.name).join(', ')
+                        : 'Empty — walk in to join'}
+                    </p>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        </aside>
       </main>
     </div>
   );
