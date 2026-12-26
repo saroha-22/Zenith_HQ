@@ -1,10 +1,43 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import { io } from 'socket.io-client';
 import CampusCanvas from './components/CampusCanvas';
+
+const SERVER_URL = 'http://localhost:3001';
 
 export default function App() {
   const [nameInput, setNameInput] = useState('');
   const [playerName, setPlayerName] = useState('');
   const [error, setError] = useState('');
+  const [socket, setSocket] = useState(null);
+  const [players, setPlayers] = useState([]);
+  const [currentRoom, setCurrentRoom] = useState('Entrance');
+
+  useEffect(() => {
+    if (!playerName) return;
+
+    const s = io(SERVER_URL);
+    setSocket(s);
+
+    s.on('connect', () => {
+      s.emit('join', { name: playerName });
+    });
+
+    s.on('stateUpdate', ({ players: list }) => {
+      if (Array.isArray(list)) {
+        setPlayers(list);
+      }
+    });
+
+    return () => {
+      s.disconnect();
+      setSocket(null);
+      setPlayers([]);
+    };
+  }, [playerName]);
+
+  const handleRoomChange = useCallback((roomName) => {
+    setCurrentRoom(roomName);
+  }, []);
 
   const handleEnter = (e) => {
     e.preventDefault();
@@ -14,6 +47,7 @@ export default function App() {
       return;
     }
     setError('');
+    setCurrentRoom('Entrance');
     setPlayerName(trimmed);
   };
 
@@ -62,11 +96,13 @@ export default function App() {
       <header className="campus-header">
         <div className="campus-brand">
           <h1>Zenith HQ</h1>
-          <span className="campus-tag">Virtual Campus</span>
+          <span className="campus-tag">
+            {players.length} Online
+          </span>
         </div>
         <div className="campus-user">
           <span>
-            Signed in as <strong>{playerName}</strong>
+            Signed in as <strong>{playerName}</strong> ({currentRoom})
           </span>
           <button className="leave-button" type="button" onClick={handleLeave}>
             Leave Campus
@@ -76,7 +112,11 @@ export default function App() {
 
       <main className="campus-main">
         <div className="campus-stage">
-          <CampusCanvas playerName={playerName} />
+          <CampusCanvas
+            playerName={playerName}
+            socket={socket}
+            onRoomChange={handleRoomChange}
+          />
           <p className="campus-hint">
             Use Arrow keys or WASD to move around Zenith HQ
           </p>

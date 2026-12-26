@@ -3,11 +3,11 @@ import Phaser from 'phaser';
 import CampusScene from '../game/CampusScene';
 import { MAP_WIDTH, MAP_HEIGHT } from '../game/campusMap';
 
-export default function CampusCanvas({ playerName }) {
+export default function CampusCanvas({ playerName, socket, onRoomChange }) {
   const containerRef = useRef(null);
 
   useEffect(() => {
-    if (!containerRef.current) return;
+    if (!containerRef.current || !socket) return;
 
     const config = {
       type: Phaser.AUTO,
@@ -27,11 +27,13 @@ export default function CampusCanvas({ playerName }) {
 
     const game = new Phaser.Game(config);
     game.registry.set('playerName', playerName);
+    game.registry.set('socket', socket);
+    game.registry.set('onRoomChange', onRoomChange);
 
     return () => {
       game.destroy(true);
     };
-  }, [playerName]);
+  }, [playerName, socket, onRoomChange]);
 
   return <div ref={containerRef} id="phaser-campus" />;
 }
