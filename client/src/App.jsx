@@ -3,7 +3,7 @@ import { io } from 'socket.io-client';
 import CampusCanvas from './components/CampusCanvas';
 import { STUDY_ROOMS } from './game/campusMap';
 
-const SERVER_URL = 'http://localhost:3001';
+const SERVER_URL = import.meta.env.VITE_SERVER_URL || 'http://localhost:3001';
 const STUDY_ROOM_NAMES = new Set(STUDY_ROOMS.map((r) => r.name));
 
 export default function App() {
