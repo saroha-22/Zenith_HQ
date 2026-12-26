@@ -120,6 +120,11 @@ export default class CampusScene extends Phaser.Scene {
       .setStrokeStyle(2, 0xffffff)
       .setDepth(10);
 
+    this.playerFace = this.add
+      .text(SPAWN_POINT.x, SPAWN_POINT.y, this.registry.get('socket')?.auth?.face || '🙂', { fontSize: '15px' })
+      .setOrigin(0.5)
+      .setDepth(10);
+
     this.physics.add.existing(this.player);
     this.player.body.setCircle(11);
     this.player.body.setCollideWorldBounds(true);
@@ -173,7 +178,12 @@ export default class CampusScene extends Phaser.Scene {
         .setOrigin(0.5)
         .setDepth(9);
 
-      this.remotePlayers.set(p.id, { sprite, label });
+      const face = this.add
+        .text(p.x, p.y, p.face || '🙂', { fontSize: '15px' })
+        .setOrigin(0.5)
+        .setDepth(8);
+
+      this.remotePlayers.set(p.id, { sprite, label, face });
     };
 
     const removeRemotePlayer = (id) => {
@@ -181,6 +191,7 @@ export default class CampusScene extends Phaser.Scene {
       if (!remote) return;
       remote.sprite.destroy();
       remote.label.destroy();
+      remote.face.destroy();
       this.remotePlayers.delete(id);
     };
 
@@ -202,6 +213,7 @@ export default class CampusScene extends Phaser.Scene {
       if (!remote) return;
       remote.sprite.setPosition(x, y);
       remote.label.setPosition(x, y - 22);
+      remote.face.setPosition(x, y);
     };
 
     const handlePlayerLeft = (id) => removeRemotePlayer(id);
@@ -241,6 +253,7 @@ export default class CampusScene extends Phaser.Scene {
 
     this.player.body.setVelocity(vx * PLAYER_SPEED, vy * PLAYER_SPEED);
     this.playerLabel.setPosition(this.player.x, this.player.y - 22);
+    this.playerFace.setPosition(this.player.x, this.player.y);
 
     const detectedRoom = getRoomAtPosition(this.player.x, this.player.y);
     const roomName = detectedRoom ? detectedRoom.name : 'Hallway';

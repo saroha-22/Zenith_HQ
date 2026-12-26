@@ -6,7 +6,31 @@ import { STUDY_ROOMS } from './game/campusMap';
 const SERVER_URL = import.meta.env.VITE_SERVER_URL || 'http://localhost:3001';
 const STUDY_ROOM_NAMES = new Set(STUDY_ROOMS.map((r) => r.name));
 
+const COLORS = ['#38bdf8', '#34d399', '#f472b6', '#fbbf24', '#a78bfa', '#fb7185'];
+const FACES = ['🙂', '😎', '🤓', '🥳', '🐱', '🦊'];
+
+function savedAvatar() {
+  try {
+    const a = JSON.parse(localStorage.getItem('avatar'));
+    if (COLORS.includes(a?.color) && FACES.includes(a?.face)) return a;
+  } catch {
+    // storage unavailable or empty
+  }
+  return { color: COLORS[0], face: FACES[0] };
+}
+
+const pick = (on, background) => ({
+  width: 38,
+  height: 38,
+  borderRadius: '50%',
+  cursor: 'pointer',
+  fontSize: 20,
+  background,
+  border: on ? '3px solid #fff' : '3px solid transparent',
+});
+
 export default function App() {
+  const [avatar, setAvatar] = useState(savedAvatar);
   const [nameInput, setNameInput] = useState('');
   const [playerName, setPlayerName] = useState('');
   const [error, setError] = useState('');
@@ -17,7 +41,7 @@ export default function App() {
   useEffect(() => {
     if (!playerName) return;
 
-    const s = io(SERVER_URL);
+    const s = io(SERVER_URL, { auth: avatar });
     setSocket(s);
 
     s.on('connect', () => {
@@ -35,7 +59,7 @@ export default function App() {
       setSocket(null);
       setPlayers([]);
     };
-  }, [playerName]);
+  }, [playerName, avatar]);
 
   const handleRoomChange = useCallback((roomName) => {
     setCurrentRoom(roomName);
@@ -50,6 +74,11 @@ export default function App() {
     }
     setError('');
     setCurrentRoom('Entrance');
+    try {
+      localStorage.setItem('avatar', JSON.stringify(avatar));
+    } catch {
+      // not essential
+    }
     setPlayerName(trimmed);
   };
 
@@ -83,6 +112,24 @@ export default function App() {
               onChange={(e) => setNameInput(e.target.value)}
               autoFocus
             />
+            <span className="entry-label">Your avatar</span>
+            <div style={{ fontSize: 40, width: 72, height: 72, lineHeight: '72px', margin: '0 auto', borderRadius: '50%', background: avatar.color }}>
+              {avatar.face}
+            </div>
+            <div style={{ display: 'flex', gap: 6, justifyContent: 'center' }}>
+              {COLORS.map((c, i) => (
+                <button key={c} type="button" aria-label={`Colour ${i + 1}`} aria-pressed={avatar.color === c}
+                  style={pick(avatar.color === c, c)} onClick={() => setAvatar({ ...avatar, color: c })} />
+              ))}
+            </div>
+            <div style={{ display: 'flex', gap: 6, justifyContent: 'center' }}>
+              {FACES.map((f) => (
+                <button key={f} type="button" aria-pressed={avatar.face === f}
+                  style={pick(avatar.face === f, '#0f172a')} onClick={() => setAvatar({ ...avatar, face: f })}>
+                  {f}
+                </button>
+              ))}
+            </div>
             {error && <p className="entry-error">{error}</p>}
             <button className="entry-button" type="submit">
               Enter Campus

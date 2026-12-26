@@ -40,6 +40,7 @@ const PLAYER_COLORS = [
   '#60a5fa',
 ];
 
+const FACES = ['🙂', '😎', '🤓', '🥳', '🐱', '🦊'];
 const SPAWN_POINT = { x: 400, y: 464, room: 'Entrance' };
 const players = new Map();
 let colorIndex = 0;
@@ -58,8 +59,11 @@ io.on('connection', (socket) => {
       ? name.trim().slice(0, 20)
       : 'Student';
 
-    const color = PLAYER_COLORS[colorIndex % PLAYER_COLORS.length];
-    colorIndex += 1;
+    const picked = socket.handshake.auth || {};
+    const color = PLAYER_COLORS.includes(picked.color)
+      ? picked.color
+      : PLAYER_COLORS[colorIndex++ % PLAYER_COLORS.length];
+    const face = FACES.includes(picked.face) ? picked.face : FACES[0];
 
     const player = {
       id: socket.id,
@@ -67,6 +71,7 @@ io.on('connection', (socket) => {
       x: SPAWN_POINT.x,
       y: SPAWN_POINT.y,
       color,
+      face,
       room: SPAWN_POINT.room,
     };
 
