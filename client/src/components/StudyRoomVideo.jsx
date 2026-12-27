@@ -27,39 +27,22 @@ export default function StudyRoomVideo({ socket, players, currentRoom }) {
 
   const localVideoRef = useRef(null);
   const localStreamRef = useRef(null);
-  const peersRef = useRef(new Map());
+  // Each camera has its own one-way connection, so the two directions never clash
+  const outgoingRef = useRef(new Map()); // my camera -> them
+  const incomingRef = useRef(new Map()); // their camera -> me
 
-  const stopCameraAndPeers = useCallback(() => {
-    for (const pc of peersRef.current.values()) {
-      pc.onicecandidate = null;
-      pc.ontrack = null;
-      pc.onconnectionstatechange = null;
-      pc.close();
-    }
-    peersRef.current.clear();
-    setRemoteStreams({});
+  const closePc = (map, peerId) => {
+    const pc = map.get(peerId);
+    if (!pc) return;
+    pc.onicecandidate = null;
+    pc.ontrack = null;
+    pc.onconnectionstatechange = null;
+    pc.close();
+    map.delete(peerId);
+  };
 
-    if (localStreamRef.current) {
-      for (const track of localStreamRef.current.getTracks()) {
-        track.stop();
-      }
-      localStreamRef.current = null;
-    }
-    if (localVideoRef.current) {
-      localVideoRef.current.srcObject = null;
-    }
-    setCamOn(false);
-  }, []);
-
-  const closePeer = useCallback((peerId) => {
-    const pc = peersRef.current.get(peerId);
-    if (pc) {
-      pc.onicecandidate = null;
-      pc.ontrack = null;
-      pc.onconnectionstatechange = null;
-      pc.close();
-      peersRef.current.delete(peerId);
-    }
+  const closeIncoming = useCallback((peerId) => {
+    closePc(incomingRef.current, peerId);
     setRemoteStreams((prev) => {
       if (!(peerId in prev)) return prev;
       const next = { ...prev };
@@ -68,145 +51,161 @@ export default function StudyRoomVideo({ socket, players, currentRoom }) {
     });
   }, []);
 
-  const ensurePeer = useCallback(
-    (peerId) => {
-      if (!socket || !peerId || peerId === socket.id) return null;
-      const existing = peersRef.current.get(peerId);
-      if (existing) return existing;
-
+  const createPeer = useCallback(
+    (map, peerId, role) => {
       const pc = new RTCPeerConnection({ iceServers: getIceServers() });
-      const localStream = localStreamRef.current;
-      if (localStream) {
-        for (const track of localStream.getVideoTracks()) {
-          pc.addTrack(track, localStream);
-        }
-      }
-
       pc.onicecandidate = (event) => {
         if (event.candidate) {
           socket.emit('video-ice-candidate', {
             to: peerId,
-            candidate: event.candidate,
+            candidate: { role, ice: event.candidate },
           });
         }
       };
-
-      pc.ontrack = (event) => {
-        const [stream] = event.streams;
-        if (!stream) return;
-        setRemoteStreams((prev) => ({ ...prev, [peerId]: stream }));
-      };
-
       pc.onconnectionstatechange = () => {
-        if (pc.connectionState === 'failed' || pc.connectionState === 'closed') {
-          closePeer(peerId);
-        }
+        if (pc.connectionState === 'failed') closePc(map, peerId);
       };
-
-      peersRef.current.set(peerId, pc);
+      map.set(peerId, pc);
       return pc;
     },
-    [socket, closePeer],
+    [socket],
   );
 
-  // Stop camera automatically when leaving study room
-  useEffect(() => {
-    if (!inStudyRoom) {
-      stopCameraAndPeers();
+  const stopCamera = useCallback(() => {
+    for (const id of Array.from(outgoingRef.current.keys())) {
+      closePc(outgoingRef.current, id);
     }
-  }, [inStudyRoom, stopCameraAndPeers]);
+    if (localStreamRef.current) {
+      for (const track of localStreamRef.current.getTracks()) {
+        track.stop();
+      }
+      localStreamRef.current = null;
+    }
+    setCamOn(false);
+  }, []);
+
+  const stopAll = useCallback(() => {
+    stopCamera();
+    for (const id of Array.from(incomingRef.current.keys())) {
+      closeIncoming(id);
+    }
+  }, [stopCamera, closeIncoming]);
+
+  // The <video> box only exists once camOn is true, so attach the stream afterwards
+  useEffect(() => {
+    if (camOn && localVideoRef.current) {
+      localVideoRef.current.srcObject = localStreamRef.current;
+    }
+  }, [camOn]);
+
+  // Stop everything when leaving the study room
+  useEffect(() => {
+    if (!inStudyRoom) stopAll();
+  }, [inStudyRoom, stopAll]);
 
   // Clean up on unmount
-  useEffect(() => stopCameraAndPeers, [stopCameraAndPeers]);
+  useEffect(() => stopAll, [stopAll]);
 
   // Video signalling listeners (only active while in a study room)
   useEffect(() => {
     if (!socket || !inStudyRoom) return;
-    const peersMap = peersRef.current;
 
     const handleOffer = async ({ from, offer }) => {
       if (!from || !offer) return;
+      // A new offer always means a fresh camera session
+      closeIncoming(from);
       try {
-        const pc = ensurePeer(from);
-        if (!pc) return;
-        await pc.setRemoteDescription(new RTCSessionDescription(offer));
-        const answer = await pc.createAnswer();
-        await pc.setLocalDescription(answer);
-        socket.emit('video-answer', { to: from, answer });
+        const pc = createPeer(incomingRef.current, from, 'viewer');
+        pc.ontrack = (event) => {
+          const [stream] = event.streams;
+          if (stream) setRemoteStreams((prev) => ({ ...prev, [from]: stream }));
+        };
+        await pc.setRemoteDescription(offer);
+        await pc.setLocalDescription(await pc.createAnswer());
+        socket.emit('video-answer', { to: from, answer: pc.localDescription });
       } catch (err) {
         console.warn('Video offer error:', err.message);
       }
     };
 
     const handleAnswer = async ({ from, answer }) => {
-      const pc = peersMap.get(from);
+      const pc = outgoingRef.current.get(from);
       if (!pc || !answer) return;
       try {
-        await pc.setRemoteDescription(new RTCSessionDescription(answer));
+        await pc.setRemoteDescription(answer);
       } catch (err) {
         console.warn('Video answer error:', err.message);
       }
     };
 
     const handleIce = async ({ from, candidate }) => {
-      const pc = peersMap.get(from);
-      if (!pc || !candidate) return;
+      if (!candidate) return;
+      const map = candidate.role === 'sender' ? incomingRef.current : outgoingRef.current;
+      const pc = map.get(from);
+      if (!pc) return;
       try {
-        await pc.addIceCandidate(new RTCIceCandidate(candidate));
+        await pc.addIceCandidate(candidate.ice);
       } catch (err) {
         console.warn('Video ICE error:', err.message);
       }
     };
 
-    const handlePlayerLeft = (id) => closePeer(id);
+    const handleStatus = ({ id, camEnabled }) => {
+      if (!camEnabled) closeIncoming(id);
+    };
+
+    const handlePlayerLeft = (id) => {
+      closePc(outgoingRef.current, id);
+      closeIncoming(id);
+    };
 
     socket.on('video-offer', handleOffer);
     socket.on('video-answer', handleAnswer);
     socket.on('video-ice-candidate', handleIce);
+    socket.on('peerMediaStatus', handleStatus);
     socket.on('playerLeft', handlePlayerLeft);
 
     return () => {
       socket.off('video-offer', handleOffer);
       socket.off('video-answer', handleAnswer);
       socket.off('video-ice-candidate', handleIce);
+      socket.off('peerMediaStatus', handleStatus);
       socket.off('playerLeft', handlePlayerLeft);
-      for (const id of Array.from(peersMap.keys())) {
-        closePeer(id);
-      }
     };
-  }, [socket, inStudyRoom, ensurePeer, closePeer]);
+  }, [socket, inStudyRoom, createPeer, closeIncoming]);
 
-  // Connect video peers inside the same study room when camera is on
+  // Send my camera to everyone in my study room, and drop people who left it
   useEffect(() => {
-    if (!socket || !socket.id || !inStudyRoom || !camOn) return;
-    const roommates = players.filter(
-      (p) => p.id && p.id !== socket.id && p.room === currentRoom,
+    if (!socket || !socket.id || !inStudyRoom) return;
+    const roommateIds = new Set(
+      players.filter((p) => p.id !== socket.id && p.room === currentRoom).map((p) => p.id),
     );
-    const roommateIds = new Set(roommates.map((p) => p.id));
 
-    for (const existingId of Array.from(peersRef.current.keys())) {
-      if (!roommateIds.has(existingId)) closePeer(existingId);
+    for (const id of Array.from(outgoingRef.current.keys())) {
+      if (!roommateIds.has(id)) closePc(outgoingRef.current, id);
+    }
+    for (const id of Array.from(incomingRef.current.keys())) {
+      if (!roommateIds.has(id)) closeIncoming(id);
     }
 
+    if (!camOn || !localStreamRef.current) return;
     for (const peerId of roommateIds) {
-      if (peersRef.current.has(peerId)) continue;
-      if (socket.id < peerId) {
-        const pc = ensurePeer(peerId);
-        if (!pc) continue;
-        pc.createOffer()
-          .then((offer) => pc.setLocalDescription(offer).then(() => offer))
-          .then((offer) => {
-            socket.emit('video-offer', { to: peerId, offer });
-          })
-          .catch((err) => console.warn('Could not create video offer:', err.message));
+      if (outgoingRef.current.has(peerId)) continue;
+      const pc = createPeer(outgoingRef.current, peerId, 'sender');
+      for (const track of localStreamRef.current.getVideoTracks()) {
+        pc.addTrack(track, localStreamRef.current);
       }
+      pc.createOffer()
+        .then((offer) => pc.setLocalDescription(offer))
+        .then(() => socket.emit('video-offer', { to: peerId, offer: pc.localDescription }))
+        .catch((err) => console.warn('Could not create video offer:', err.message));
     }
-  }, [socket, inStudyRoom, camOn, players, currentRoom, ensurePeer, closePeer]);
+  }, [socket, inStudyRoom, camOn, players, currentRoom, createPeer, closeIncoming]);
 
   const handleToggleCamera = async () => {
     setCamError('');
     if (camOn) {
-      stopCameraAndPeers();
+      stopCamera();
       if (socket) socket.emit('media-status', { camEnabled: false });
       return;
     }
@@ -222,18 +221,9 @@ export default function StudyRoomVideo({ socket, players, currentRoom }) {
         audio: false,
       });
       localStreamRef.current = stream;
-      if (localVideoRef.current) {
-        localVideoRef.current.srcObject = stream;
-      }
-      setCamOn(true);
-
-      for (const pc of peersRef.current.values()) {
-        for (const track of stream.getVideoTracks()) {
-          pc.addTrack(track, stream);
-        }
-      }
-
+      // Announce first, so the offer that follows is not undone by an old status
       if (socket) socket.emit('media-status', { camEnabled: true });
+      setCamOn(true);
     } catch (err) {
       setCamError(
         err.name === 'NotAllowedError'
