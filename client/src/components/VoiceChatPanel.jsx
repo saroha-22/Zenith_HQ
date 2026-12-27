@@ -6,13 +6,16 @@ export default function VoiceChatPanel({ socket, players, currentRoom }) {
   const [micEnabled, setMicEnabled] = useState(false);
   const [muted, setMuted] = useState(false);
   const [micError, setMicError] = useState('');
-  const [connectedPeers, setConnectedPeers] = useState(0);
+  const [voiceLevel, setVoiceLevel] = useState(0); // 0..1 live mic pressure
 
   const localStreamRef = useRef(null);
   const peersRef = useRef(new Map()); // peerId -> RTCPeerConnection
   const audioElsRef = useRef(new Map()); // peerId -> HTMLAudioElement
   const gainNodesRef = useRef(new Map()); // peerId -> { source, gain }
   const audioCtxRef = useRef(null);
+  const analyserRef = useRef(null);
+  const analyserSourceRef = useRef(null);
+  const meterRafRef = useRef(null);
   const audioContainerRef = useRef(null);
   const positionsRef = useRef(new Map()); // id -> { x, y, room }
 
@@ -58,7 +61,7 @@ export default function VoiceChatPanel({ socket, players, currentRoom }) {
   }, [players, currentRoom, applySpatialAudio]);
 
   const updatePeerCount = useCallback(() => {
-    setConnectedPeers(peersRef.current.size);
+    // Kept as a no-op helper after moving mic control to the game overlay icon
   }, []);
 
   const closePeer = useCallback(
@@ -254,6 +257,19 @@ export default function VoiceChatPanel({ socket, players, currentRoom }) {
     return () => {
       window.removeEventListener('pointerdown', resumeOnFirstTap);
       window.removeEventListener('touchstart', resumeOnFirstTap);
+      if (meterRafRef.current) {
+        cancelAnimationFrame(meterRafRef.current);
+        meterRafRef.current = null;
+      }
+      if (analyserSourceRef.current) {
+        try {
+          analyserSourceRef.current.disconnect();
+        } catch {
+          // already disconnected
+        }
+        analyserSourceRef.current = null;
+      }
+      analyserRef.current = null;
       if (localStreamRef.current) {
         for (const track of localStreamRef.current.getTracks()) {
           track.stop();
@@ -295,6 +311,45 @@ export default function VoiceChatPanel({ socket, players, currentRoom }) {
     }
   }, [socket, players, ensurePeer, closePeer, attachMic]);
 
+  // Live microphone volume ("voice pressure") meter using Web Audio AnalyserNode
+  useEffect(() => {
+    if (!micEnabled || muted) {
+      if (meterRafRef.current) {
+        cancelAnimationFrame(meterRafRef.current);
+        meterRafRef.current = null;
+      }
+      return;
+    }
+
+    const analyser = analyserRef.current;
+    if (!analyser) return;
+
+    const data = new Uint8Array(analyser.fftSize);
+    let smooth = 0;
+    const tick = () => {
+      analyser.getByteTimeDomainData(data);
+      let sumSq = 0;
+      for (let i = 0; i < data.length; i++) {
+        const v = (data[i] - 128) / 128;
+        sumSq += v * v;
+      }
+      const rms = Math.sqrt(sumSq / data.length);
+      // Scale RMS into a lively 0..1 range
+      const target = Math.min(1, Math.max(0, (rms - 0.015) * 6.5));
+      smooth = target > smooth ? smooth * 0.4 + target * 0.6 : smooth * 0.85 + target * 0.15;
+      setVoiceLevel(smooth < 0.01 ? 0 : smooth);
+      meterRafRef.current = requestAnimationFrame(tick);
+    };
+
+    meterRafRef.current = requestAnimationFrame(tick);
+    return () => {
+      if (meterRafRef.current) {
+        cancelAnimationFrame(meterRafRef.current);
+        meterRafRef.current = null;
+      }
+    };
+  }, [micEnabled, muted]);
+
   const handleEnableMic = async () => {
     setMicError('');
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
@@ -302,9 +357,26 @@ export default function VoiceChatPanel({ socket, players, currentRoom }) {
       return;
     }
     try {
-      getAudioContext();
+      const ctx = getAudioContext();
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       localStreamRef.current = stream;
+
+      if (ctx) {
+        try {
+          if (analyserSourceRef.current) {
+            analyserSourceRef.current.disconnect();
+          }
+          const source = ctx.createMediaStreamSource(stream);
+          const analyser = ctx.createAnalyser();
+          analyser.fftSize = 256;
+          source.connect(analyser);
+          analyserSourceRef.current = source;
+          analyserRef.current = analyser;
+        } catch {
+          // Non-fatal: voice still works without visual meter
+        }
+      }
+
       setMicEnabled(true);
       setMuted(false);
 
@@ -333,49 +405,72 @@ export default function VoiceChatPanel({ socket, players, currentRoom }) {
       track.enabled = !nextMuted;
     }
     setMuted(nextMuted);
+    if (nextMuted) setVoiceLevel(0);
     if (socket) {
       socket.emit('media-status', { micEnabled: true, muted: nextMuted });
     }
   };
 
+  const handleMicClick = () => {
+    if (!micEnabled) {
+      handleEnableMic();
+    } else {
+      handleToggleMute();
+    }
+  };
+
   const inStudyRoom = STUDY_ROOM_NAMES.has(currentRoom);
+  const level = micEnabled && !muted ? voiceLevel : 0;
+  const label = !micEnabled
+    ? 'Enable microphone'
+    : muted
+      ? 'Unmute microphone'
+      : 'Mute microphone';
+  const statusText = !micEnabled
+    ? 'Mic Off — tap to enable'
+    : muted
+      ? 'Muted — tap to unmute'
+      : inStudyRoom
+        ? `Live (${currentRoom})`
+        : 'Live (spatial audio)';
 
   return (
-    <section className="panel">
-      <h2 className="panel-title">
-        Voice Chat
-        <span className="count-pill">{micEnabled ? (muted ? 'Muted' : 'Live') : 'Off'}</span>
-      </h2>
+    <div className="mic-overlay">
+      {micError && <div className="mic-overlay-error">{micError}</div>}
 
-      {!micEnabled ? (
-        <div className="voice-controls">
-          <p className="voice-hint">
-            Allow microphone access to talk. Nearby voices are louder; study room audio stays inside that room.
-          </p>
-          <button className="voice-btn primary" type="button" onClick={handleEnableMic}>
-            Enable Mic
-          </button>
-        </div>
-      ) : (
-        <div className="voice-controls">
-          <button
-            className={`voice-btn${muted ? ' muted' : ' active'}`}
-            type="button"
-            onClick={handleToggleMute}
-          >
-            {muted ? 'Unmute Mic' : 'Mute Mic'}
-          </button>
-          <p className="voice-meta">
-            {inStudyRoom
-              ? `Private audio: ${currentRoom}`
-              : 'Spatial audio active (nearby only)'}
-            {connectedPeers > 0 ? ` · ${connectedPeers} peer${connectedPeers === 1 ? '' : 's'}` : ''}
-          </p>
-        </div>
-      )}
+      <button
+        type="button"
+        className={`mic-fab${micEnabled ? (muted ? ' muted' : ' live') : ''}`}
+        onClick={handleMicClick}
+        aria-label={label}
+        aria-pressed={micEnabled && !muted}
+        title={statusText}
+        style={{
+          '--voice-level': level.toFixed(3),
+        }}
+      >
+        <span className="mic-fab-ring" aria-hidden="true" />
+        {micEnabled && !muted ? (
+          <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <rect x="9" y="2" width="6" height="12" rx="3" />
+            <path d="M5 10a7 7 0 0 0 14 0" />
+            <line x1="12" y1="17" x2="12" y2="22" />
+            <line x1="8" y1="22" x2="16" y2="22" />
+          </svg>
+        ) : (
+          <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <line x1="2" y1="2" x2="22" y2="22" />
+            <path d="M9 9v2a3 3 0 0 0 5.12 2.12" />
+            <path d="M15 9.34V5a3 3 0 0 0-5.94-.6" />
+            <path d="M17 16.95A7 7 0 0 1 5 12v-2" />
+            <path d="M19 10v2a7 7 0 0 1-.11 1.23" />
+            <line x1="12" y1="19" x2="12" y2="22" />
+            <line x1="8" y1="22" x2="16" y2="22" />
+          </svg>
+        )}
+      </button>
 
-      {micError && <p className="voice-error">{micError}</p>}
       <div ref={audioContainerRef} hidden />
-    </section>
+    </div>
   );
 }

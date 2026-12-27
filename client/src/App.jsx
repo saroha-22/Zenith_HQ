@@ -320,11 +320,18 @@ export default function App() {
 
       <main className="campus-main">
         <div className="campus-stage">
-          <CampusCanvas
-            playerName={playerName}
-            socket={socket}
-            onRoomChange={handleRoomChange}
-          />
+          <div className="campus-stage-inner">
+            <CampusCanvas
+              playerName={playerName}
+              socket={socket}
+              onRoomChange={handleRoomChange}
+            />
+            <VoiceChatPanel
+              socket={socket}
+              players={players}
+              currentRoom={currentRoom}
+            />
+          </div>
           <p className="campus-hint">
             Use Arrow keys or WASD to move. Walk into Study Room A or B to join!
           </p>
@@ -337,12 +344,6 @@ export default function App() {
               {inStudyRoom ? `Joined: ${currentRoom}` : currentRoom}
             </div>
           </section>
-
-          <VoiceChatPanel
-            socket={socket}
-            players={players}
-            currentRoom={currentRoom}
-          />
 
           <StudyRoomVideo
             socket={socket}
