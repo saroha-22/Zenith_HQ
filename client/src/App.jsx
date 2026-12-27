@@ -67,6 +67,9 @@ export default function App() {
   const [socket, setSocket] = useState(null);
   const [players, setPlayers] = useState([]);
   const [currentRoom, setCurrentRoom] = useState('Entrance');
+  const [joinedStudyRoom, setJoinedStudyRoom] = useState(null);
+  const [studyRoomMembers, setStudyRoomMembers] = useState([]);
+  const joinedStudyRoomRef = useRef(null);
   // true once the player has changed something, so a slow load can't overwrite it
   const touched = useRef(false);
 
@@ -98,10 +101,31 @@ export default function App() {
       }
     });
 
+    s.on('studyRoomJoined', ({ room, members }) => {
+      joinedStudyRoomRef.current = room;
+      setJoinedStudyRoom(room);
+      if (Array.isArray(members)) setStudyRoomMembers(members);
+    });
+
+    s.on('studyRoomLeft', () => {
+      joinedStudyRoomRef.current = null;
+      setJoinedStudyRoom(null);
+      setStudyRoomMembers([]);
+    });
+
+    s.on('studyRoomUpdated', ({ room, members }) => {
+      if (joinedStudyRoomRef.current === room && Array.isArray(members)) {
+        setStudyRoomMembers(members);
+      }
+    });
+
     return () => {
       s.disconnect();
+      joinedStudyRoomRef.current = null;
       setSocket(null);
       setPlayers([]);
+      setJoinedStudyRoom(null);
+      setStudyRoomMembers([]);
     };
   }, [screen, playerName, avatar]);
 
@@ -277,7 +301,11 @@ export default function App() {
             </h2>
             <ul className="room-list">
               {STUDY_ROOMS.map((room) => {
-                const members = players.filter((p) => p.room === room.name);
+                const isJoined = joinedStudyRoom === room.name;
+                const members =
+                  isJoined && studyRoomMembers.length > 0
+                    ? studyRoomMembers
+                    : players.filter((p) => p.room === room.name);
                 const isActive = currentRoom === room.name;
                 return (
                   <li

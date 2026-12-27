@@ -18,7 +18,20 @@ app.use((req, res, next) => {
 });
 
 app.get('/', (req, res) => {
-  res.status(200).json({ status: 'ok', app: 'Zenith HQ' });
+  const studyRooms = {};
+  for (const roomName of STUDY_ROOMS) {
+    studyRooms[roomName] = getRoomMembers(roomName).length;
+  }
+  res.status(200).json({
+    status: 'ok',
+    app: 'Zenith HQ',
+    online: players.size,
+    studyRooms,
+  });
+});
+
+app.get('/health', (req, res) => {
+  res.status(200).json({ status: 'ok' });
 });
 
 const server = http.createServer(app);
@@ -41,9 +54,43 @@ const PLAYER_COLORS = [
 ];
 
 const FACES = ['🙂', '😎', '🤓', '🥳', '🐱', '🦊'];
+const STUDY_ROOMS = new Set(['Study Room A', 'Study Room B']);
 const SPAWN_POINT = { x: 400, y: 464, room: 'Entrance' };
 const players = new Map();
 let colorIndex = 0;
+
+function getRoomMembers(roomName) {
+  const members = [];
+  for (const p of players.values()) {
+    if (p.room === roomName) {
+      members.push({ id: p.id, name: p.name, color: p.color, face: p.face });
+    }
+  }
+  return members;
+}
+
+function syncStudyRoomMembership(socket, prevRoom, nextRoom) {
+  if (prevRoom === nextRoom) return;
+
+  if (STUDY_ROOMS.has(prevRoom)) {
+    socket.leave(prevRoom);
+    socket.emit('studyRoomLeft', { room: prevRoom });
+    io.to(prevRoom).emit('studyRoomUpdated', {
+      room: prevRoom,
+      members: getRoomMembers(prevRoom),
+    });
+  }
+
+  if (STUDY_ROOMS.has(nextRoom)) {
+    socket.join(nextRoom);
+    const members = getRoomMembers(nextRoom);
+    socket.emit('studyRoomJoined', { room: nextRoom, members });
+    io.to(nextRoom).emit('studyRoomUpdated', {
+      room: nextRoom,
+      members,
+    });
+  }
+}
 
 function broadcastState() {
   io.emit('stateUpdate', {
@@ -98,14 +145,23 @@ io.on('connection', (socket) => {
     });
 
     if (prevRoom !== player.room) {
+      syncStudyRoomMembership(socket, prevRoom, player.room);
       broadcastState();
     }
   });
 
   socket.on('disconnect', (reason) => {
     console.log(`Socket disconnected: ${socket.id} (${reason})`);
-    if (players.has(socket.id)) {
+    const player = players.get(socket.id);
+    if (player) {
+      const prevRoom = player.room;
       players.delete(socket.id);
+      if (STUDY_ROOMS.has(prevRoom)) {
+        io.to(prevRoom).emit('studyRoomUpdated', {
+          room: prevRoom,
+          members: getRoomMembers(prevRoom),
+        });
+      }
       io.emit('playerLeft', socket.id);
       broadcastState();
     }
