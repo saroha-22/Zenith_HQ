@@ -71,12 +71,29 @@ const STATE_DEBOUNCE_MS = 50;
 const CHAT_MAX_LEN = 200;
 const CHAT_RATE_LIMIT_MS = 1000;
 const CHAT_HISTORY_LIMIT = 50;
+const CHAT_TTL_MS = 10 * 60 * 1000; // Auto-delete messages after 10 minutes
 const players = new Map();
 const lastMoveAt = new Map();
 const lastChatAt = new Map();
 const chatHistory = [];
 let colorIndex = 0;
 let stateTimer = null;
+
+function pruneExpiredChats(now = Date.now()) {
+  const cutoff = now - CHAT_TTL_MS;
+  while (chatHistory.length > 0 && chatHistory[0].ts <= cutoff) {
+    chatHistory.shift();
+  }
+  return cutoff;
+}
+
+setInterval(() => {
+  const before = chatHistory.length;
+  const cutoff = pruneExpiredChats();
+  if (chatHistory.length !== before) {
+    io.to('campus').emit('chat:prune', { cutoff });
+  }
+}, 30 * 1000).unref();
 
 function shouldReceiveMove(viewer, mover) {
   return Boolean(viewer) && viewer.id !== mover.id;
@@ -161,6 +178,7 @@ io.on('connection', (socket) => {
 
     players.set(socket.id, player);
     socket.join('campus');
+    pruneExpiredChats();
     socket.emit('currentPlayers', Array.from(players.values()));
     socket.emit('chat:history', chatHistory);
     socket.broadcast.emit('playerJoined', player);
@@ -300,6 +318,7 @@ io.on('connection', (socket) => {
       ts: now,
     };
 
+    pruneExpiredChats(now);
     chatHistory.push(message);
     if (chatHistory.length > CHAT_HISTORY_LIMIT) {
       chatHistory.shift();

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import CharacterAvatar from './CharacterAvatar';
 
 const MAX_MESSAGE_LEN = 200;
+const CHAT_TTL_MS = 10 * 60 * 1000; // Auto-delete messages after 10 minutes
 const EMOJIS = [
   '😀', '😂', '😊', '😎', '🥳',
   '🤔', '👍', '👎', '❤️', '🔥',
@@ -45,26 +46,44 @@ export default function PublicChat({ socket }) {
   useEffect(() => {
     if (!socket) return;
 
+    const filterFresh = (list, cutoff = Date.now() - CHAT_TTL_MS) =>
+      list.filter((m) => m && typeof m.ts === 'number' && m.ts > cutoff);
+
     const handleHistory = (list) => {
       if (Array.isArray(list)) {
-        setMessages(list.slice(-50));
+        setMessages(filterFresh(list).slice(-50));
       }
     };
 
     const handleMessage = (msg) => {
       if (!msg || typeof msg.text !== 'string') return;
-      setMessages((prev) => [...prev.slice(-49), msg]);
+      setMessages((prev) => filterFresh([...prev.slice(-49), msg]));
       if (collapsedRef.current && msg.senderId !== socket.id) {
         setUnread((n) => n + 1);
       }
     };
 
+    const handlePrune = ({ cutoff } = {}) => {
+      const limit = typeof cutoff === 'number' ? cutoff : Date.now() - CHAT_TTL_MS;
+      setMessages((prev) => filterFresh(prev, limit));
+    };
+
     socket.on('chat:history', handleHistory);
     socket.on('chat:message', handleMessage);
+    socket.on('chat:prune', handlePrune);
+
+    const pruneTimer = setInterval(() => {
+      setMessages((prev) => {
+        const next = filterFresh(prev);
+        return next.length === prev.length ? prev : next;
+      });
+    }, 15 * 1000);
 
     return () => {
+      clearInterval(pruneTimer);
       socket.off('chat:history', handleHistory);
       socket.off('chat:message', handleMessage);
+      socket.off('chat:prune', handlePrune);
       setChatInputActive(false);
     };
   }, [socket]);
@@ -139,7 +158,7 @@ export default function PublicChat({ socket }) {
         <>
           <div className="chat-messages" role="log" aria-live="polite">
             {messages.length === 0 ? (
-              <p className="chat-empty">No messages yet. Say hi!</p>
+              <p className="chat-empty">No messages yet. Messages auto-delete after 10 minutes.</p>
             ) : (
               messages.map((m) => (
                 <div key={m.id} className="chat-message">
