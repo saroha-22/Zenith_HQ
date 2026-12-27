@@ -273,7 +273,11 @@ export default function App() {
             </div>
           </section>
 
-          <VoiceChatPanel socket={socket} players={players} />
+          <VoiceChatPanel
+            socket={socket}
+            players={players}
+            currentRoom={currentRoom}
+          />
 
           <section className="panel">
             <h2 className="panel-title">

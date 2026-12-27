@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getIceServers } from '../utils/webrtc';
+import { computePeerGain, STUDY_ROOM_NAMES } from '../utils/spatialAudio';
 
-export default function VoiceChatPanel({ socket, players }) {
+export default function VoiceChatPanel({ socket, players, currentRoom }) {
   const [micEnabled, setMicEnabled] = useState(false);
   const [muted, setMuted] = useState(false);
   const [micError, setMicError] = useState('');
@@ -10,7 +11,51 @@ export default function VoiceChatPanel({ socket, players }) {
   const localStreamRef = useRef(null);
   const peersRef = useRef(new Map()); // peerId -> RTCPeerConnection
   const audioElsRef = useRef(new Map()); // peerId -> HTMLAudioElement
+  const gainNodesRef = useRef(new Map()); // peerId -> { source, gain }
+  const audioCtxRef = useRef(null);
   const audioContainerRef = useRef(null);
+  const positionsRef = useRef(new Map()); // id -> { x, y, room }
+
+  const getAudioContext = useCallback(() => {
+    if (!audioCtxRef.current) {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (AudioCtx) {
+        audioCtxRef.current = new AudioCtx();
+      }
+    }
+    if (audioCtxRef.current && audioCtxRef.current.state === 'suspended') {
+      audioCtxRef.current.resume().catch(() => {});
+    }
+    return audioCtxRef.current;
+  }, []);
+
+  const applySpatialAudio = useCallback(() => {
+    if (!socket || !socket.id) return;
+    const me = positionsRef.current.get(socket.id);
+    const ctx = audioCtxRef.current;
+
+    for (const [peerId, audio] of audioElsRef.current.entries()) {
+      const speaker = positionsRef.current.get(peerId);
+      const gain = computePeerGain(me, speaker);
+      const node = gainNodesRef.current.get(peerId);
+      if (node && ctx) {
+        node.gain.gain.setTargetAtTime(gain, ctx.currentTime, 0.08);
+        audio.volume = 0;
+      } else {
+        audio.volume = gain;
+      }
+    }
+  }, [socket]);
+
+  // Keep positions cache in sync with server player list
+  useEffect(() => {
+    for (const p of players) {
+      if (p && p.id) {
+        positionsRef.current.set(p.id, { x: p.x, y: p.y, room: p.room });
+      }
+    }
+    applySpatialAudio();
+  }, [players, currentRoom, applySpatialAudio]);
 
   const updatePeerCount = useCallback(() => {
     setConnectedPeers(peersRef.current.size);
@@ -25,6 +70,16 @@ export default function VoiceChatPanel({ socket, players }) {
         pc.onconnectionstatechange = null;
         pc.close();
         peersRef.current.delete(peerId);
+      }
+      const node = gainNodesRef.current.get(peerId);
+      if (node) {
+        try {
+          node.source.disconnect();
+          node.gain.disconnect();
+        } catch {
+          // already disconnected
+        }
+        gainNodesRef.current.delete(peerId);
       }
       const el = audioElsRef.current.get(peerId);
       if (el) {
@@ -76,6 +131,22 @@ export default function VoiceChatPanel({ socket, players }) {
         audio.play().catch(() => {
           // Browser may wait for a user gesture before auto-playing audio
         });
+
+        const ctx = getAudioContext();
+        if (ctx && !gainNodesRef.current.has(peerId)) {
+          try {
+            const source = ctx.createMediaStreamSource(stream);
+            const gain = ctx.createGain();
+            gain.gain.value = 0;
+            source.connect(gain);
+            gain.connect(ctx.destination);
+            gainNodesRef.current.set(peerId, { source, gain });
+            audio.volume = 0;
+          } catch {
+            // Fall back to HTMLAudioElement.volume
+          }
+        }
+        applySpatialAudio();
       };
 
       pc.onconnectionstatechange = () => {
@@ -88,12 +159,13 @@ export default function VoiceChatPanel({ socket, players }) {
       updatePeerCount();
       return pc;
     },
-    [socket, closePeer, updatePeerCount],
+    [socket, closePeer, updatePeerCount, getAudioContext, applySpatialAudio],
   );
 
-  // Set up signalling listeners once per socket
+  // Set up signalling and movement listeners once per socket
   useEffect(() => {
     if (!socket) return;
+    const peersMap = peersRef.current;
 
     const handleOffer = async ({ from, offer }) => {
       if (!from || !offer) return;
@@ -110,7 +182,7 @@ export default function VoiceChatPanel({ socket, players }) {
     };
 
     const handleAnswer = async ({ from, answer }) => {
-      const pc = peersRef.current.get(from);
+      const pc = peersMap.get(from);
       if (!pc || !answer) return;
       try {
         await pc.setRemoteDescription(new RTCSessionDescription(answer));
@@ -120,7 +192,7 @@ export default function VoiceChatPanel({ socket, players }) {
     };
 
     const handleIce = async ({ from, candidate }) => {
-      const pc = peersRef.current.get(from);
+      const pc = peersMap.get(from);
       if (!pc || !candidate) return;
       try {
         await pc.addIceCandidate(new RTCIceCandidate(candidate));
@@ -129,25 +201,36 @@ export default function VoiceChatPanel({ socket, players }) {
       }
     };
 
-    const handlePlayerLeft = (id) => closePeer(id);
+    const handlePlayerMoved = ({ id, x, y, room }) => {
+      if (!id) return;
+      positionsRef.current.set(id, { x, y, room });
+      applySpatialAudio();
+    };
+
+    const handlePlayerLeft = (id) => {
+      positionsRef.current.delete(id);
+      closePeer(id);
+    };
 
     socket.on('webrtc-offer', handleOffer);
     socket.on('webrtc-answer', handleAnswer);
     socket.on('webrtc-ice-candidate', handleIce);
+    socket.on('playerMoved', handlePlayerMoved);
     socket.on('playerLeft', handlePlayerLeft);
 
     return () => {
       socket.off('webrtc-offer', handleOffer);
       socket.off('webrtc-answer', handleAnswer);
       socket.off('webrtc-ice-candidate', handleIce);
+      socket.off('playerMoved', handlePlayerMoved);
       socket.off('playerLeft', handlePlayerLeft);
-      for (const id of Array.from(peersRef.current.keys())) {
+      for (const id of Array.from(peersMap.keys())) {
         closePeer(id);
       }
     };
-  }, [socket, ensurePeer, closePeer]);
+  }, [socket, ensurePeer, closePeer, applySpatialAudio]);
 
-  // Stop microphone when unmounting
+  // Stop microphone and close AudioContext when unmounting
   useEffect(() => {
     return () => {
       if (localStreamRef.current) {
@@ -155,6 +238,10 @@ export default function VoiceChatPanel({ socket, players }) {
           track.stop();
         }
         localStreamRef.current = null;
+      }
+      if (audioCtxRef.current) {
+        audioCtxRef.current.close().catch(() => {});
+        audioCtxRef.current = null;
       }
     };
   }, []);
@@ -192,6 +279,7 @@ export default function VoiceChatPanel({ socket, players }) {
       return;
     }
     try {
+      getAudioContext();
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       localStreamRef.current = stream;
       setMicEnabled(true);
@@ -229,6 +317,8 @@ export default function VoiceChatPanel({ socket, players }) {
     }
   };
 
+  const inStudyRoom = STUDY_ROOM_NAMES.has(currentRoom);
+
   return (
     <section className="panel">
       <h2 className="panel-title">
@@ -239,7 +329,7 @@ export default function VoiceChatPanel({ socket, players }) {
       {!micEnabled ? (
         <div className="voice-controls">
           <p className="voice-hint">
-            Allow microphone access to talk with classmates on campus.
+            Allow microphone access to talk. Nearby voices are louder; study room audio stays inside that room.
           </p>
           <button className="voice-btn primary" type="button" onClick={handleEnableMic}>
             Enable Mic
@@ -255,9 +345,10 @@ export default function VoiceChatPanel({ socket, players }) {
             {muted ? 'Unmute Mic' : 'Mute Mic'}
           </button>
           <p className="voice-meta">
-            {connectedPeers === 0
-              ? 'Waiting for classmates...'
-              : `Connected to ${connectedPeers} peer${connectedPeers === 1 ? '' : 's'}`}
+            {inStudyRoom
+              ? `Private audio: ${currentRoom}`
+              : 'Spatial audio active (nearby only)'}
+            {connectedPeers > 0 ? ` · ${connectedPeers} peer${connectedPeers === 1 ? '' : 's'}` : ''}
           </p>
         </div>
       )}
