@@ -39,6 +39,7 @@ export default class CampusScene extends Phaser.Scene {
   create() {
     const grid = buildMapGrid();
     this.walls = this.physics.add.staticGroup();
+    this.furniture = this.physics.add.staticGroup();
 
     this.drawMap(grid);
     this.drawWallDecorations();
@@ -290,26 +291,126 @@ export default class CampusScene extends Phaser.Scene {
   }
 
   drawDecorations() {
-    // Library bookshelves (visual props)
-    this.add.rectangle(2.5 * TILE_SIZE, 3 * TILE_SIZE, 52, 18, 0x78350f).setStrokeStyle(1, 0xb45309);
-    this.add.rectangle(2.5 * TILE_SIZE, 4.2 * TILE_SIZE, 52, 18, 0x78350f).setStrokeStyle(1, 0xb45309);
-    this.add.rectangle(9.5 * TILE_SIZE, 3.5 * TILE_SIZE, 46, 30, 0x92400e, 0.75).setStrokeStyle(1, 0xd97706);
+    const g = this.add.graphics().setDepth(3);
 
-    // Classroom desks (visual props)
-    for (let i = 0; i < 3; i++) {
-      const dx = (15.5 + i * 2.5) * TILE_SIZE;
-      this.add.rectangle(dx, 3.2 * TILE_SIZE, 36, 18, 0x2563eb, 0.5).setStrokeStyle(1, 0x60a5fa);
-      this.add.rectangle(dx, 4.4 * TILE_SIZE, 36, 18, 0x2563eb, 0.5).setStrokeStyle(1, 0x60a5fa);
-    }
+    const addCollider = (x, y, w, h) => {
+      const box = this.add.rectangle(x, y, w, h, 0x000000, 0);
+      this.furniture.add(box);
+    };
 
-    // Study Room A table
-    this.add.rectangle(4.5 * TILE_SIZE, 14.5 * TILE_SIZE, 76, 36, 0x0f766e, 0.75).setStrokeStyle(1, 0x2dd4bf);
+    const drawBookshelf = (cx, cy, w = 54, h = 20) => {
+      g.fillStyle(0x0f172a, 0.25);
+      g.fillRoundedRect(cx - w / 2 + 2, cy - h / 2 + 4, w, h, 3);
+      g.fillStyle(0x5c3317, 1);
+      g.fillRoundedRect(cx - w / 2, cy - h / 2, w, h, 3);
+      g.lineStyle(1.5, 0x3b1f0d, 1);
+      g.strokeRoundedRect(cx - w / 2, cy - h / 2, w, h, 3);
+      // Colorful book spines
+      const colors = [0xef4444, 0x3b82f6, 0x10b981, 0xf59e0b, 0x8b5cf6, 0xec4899, 0x06b6d4];
+      for (let i = 0; i < 7; i++) {
+        g.fillStyle(colors[i % colors.length], 0.9);
+        g.fillRect(cx - w / 2 + 5 + i * 6.5, cy - h / 2 + 4, 5, h - 8);
+      }
+      addCollider(cx, cy, w, h);
+    };
 
-    // Entrance welcome mat
-    this.add.rectangle(12.5 * TILE_SIZE, 15.8 * TILE_SIZE, 84, 24, 0xb45309, 0.65).setStrokeStyle(1, 0xfbbf24);
+    const drawChair = (cx, cy, color = 0x475569) => {
+      g.fillStyle(0x0f172a, 0.22);
+      g.fillCircle(cx + 1, cy + 2, 6);
+      g.fillStyle(color, 1);
+      g.fillCircle(cx, cy, 5.5);
+      g.lineStyle(1, 0x1e293b, 0.8);
+      g.strokeCircle(cx, cy, 5.5);
+    };
 
-    // Study Room B table
-    this.add.rectangle(20.5 * TILE_SIZE, 14.5 * TILE_SIZE, 76, 36, 0x4338ca, 0.75).setStrokeStyle(1, 0x818cf8);
+    const drawTable = (cx, cy, w, h, topColor, rimColor, withChairs = false) => {
+      if (withChairs) {
+        drawChair(cx - w / 4, cy - h / 2 - 5);
+        drawChair(cx + w / 4, cy - h / 2 - 5);
+        drawChair(cx - w / 4, cy + h / 2 + 5);
+        drawChair(cx + w / 4, cy + h / 2 + 5);
+      }
+      g.fillStyle(0x0f172a, 0.28);
+      g.fillRoundedRect(cx - w / 2 + 2, cy - h / 2 + 4, w, h, 4);
+      g.fillStyle(topColor, 1);
+      g.fillRoundedRect(cx - w / 2, cy - h / 2, w, h, 4);
+      g.lineStyle(1.8, rimColor, 1);
+      g.strokeRoundedRect(cx - w / 2, cy - h / 2, w, h, 4);
+      // Soft wood shine strip
+      g.fillStyle(0xffffff, 0.12);
+      g.fillRect(cx - w / 2 + 4, cy - h / 2 + 3, w - 8, 4);
+      addCollider(cx, cy, w, h);
+    };
+
+    const drawDesk = (cx, cy, w = 44, h = 20) => {
+      drawChair(cx, cy + h / 2 + 5, 0x334155);
+      g.fillStyle(0x0f172a, 0.25);
+      g.fillRoundedRect(cx - w / 2 + 2, cy - h / 2 + 3, w, h, 3);
+      g.fillStyle(0xb45309, 1);
+      g.fillRoundedRect(cx - w / 2, cy - h / 2, w, h, 3);
+      g.lineStyle(1.5, 0x78350f, 1);
+      g.strokeRoundedRect(cx - w / 2, cy - h / 2, w, h, 3);
+      // Open notebook on desk
+      g.fillStyle(0xf8fafc, 0.9);
+      g.fillRect(cx - 8, cy - 5, 14, 9);
+      addCollider(cx, cy, w, h);
+    };
+
+    const drawPlant = (cx, cy) => {
+      g.fillStyle(0x0f172a, 0.25);
+      g.fillEllipse(cx + 1, cy + 5, 16, 8);
+      // Terracotta pot
+      g.fillStyle(0xc2410c, 1);
+      g.fillCircle(cx, cy + 1, 7.5);
+      g.fillStyle(0x7c2d12, 1);
+      g.fillCircle(cx, cy + 1, 5.2);
+      // Green leaves
+      g.fillStyle(0x16a34a, 1);
+      g.fillEllipse(cx - 4, cy - 2, 8, 5);
+      g.fillEllipse(cx + 4, cy - 2, 8, 5);
+      g.fillEllipse(cx, cy - 5, 6, 8);
+      g.fillStyle(0x4ade80, 0.85);
+      g.fillCircle(cx - 1, cy - 3, 2.5);
+      addCollider(cx, cy, 14, 14);
+    };
+
+    // Library: bookshelves on left & reading table on right (door center x=192 clear)
+    drawBookshelf(80, 88);
+    drawBookshelf(80, 136);
+    drawTable(308, 114, 64, 28, 0x8a5228, 0x45220a, true);
+
+    // Classroom: desks left & right (center aisle x=544..608 clear)
+    drawDesk(492, 86);
+    drawDesk(492, 134);
+    drawDesk(660, 86);
+    drawDesk(660, 134);
+
+    // Study Room A: central study table & chairs (walkable on all 4 sides)
+    drawTable(148, 468, 72, 30, 0x0f766e, 0x134e4a, true);
+
+    // Entrance: reception desk on left (spawn 400,464 and doorway completely clear)
+    drawTable(328, 444, 52, 22, 0x92400e, 0x451a03, false);
+    // Tiny monitor on reception desk
+    g.fillStyle(0x0f172a, 1);
+    g.fillRect(321, 437, 14, 8);
+    g.fillStyle(0x38bdf8, 0.85);
+    g.fillRect(322.5, 438.5, 11, 5);
+
+    // Entrance welcome mat (visual only, right inside door)
+    g.fillStyle(0xb45309, 0.72);
+    g.fillRoundedRect(358, 514, 84, 22, 3);
+    g.lineStyle(1.5, 0xfbbf24, 0.8);
+    g.strokeRoundedRect(358, 514, 84, 22, 3);
+
+    // Study Room B: central study table & chairs (walkable on all 4 sides)
+    drawTable(652, 468, 72, 30, 0x4338ca, 0x312e81, true);
+
+    // Potted plants tucked neatly in corners
+    drawPlant(48, 240);
+    drawPlant(752, 240);
+    drawPlant(48, 526);
+    drawPlant(494, 526);
+    drawPlant(752, 526);
   }
 
   drawLabels() {
@@ -365,6 +466,7 @@ export default class CampusScene extends Phaser.Scene {
       .setDepth(11);
 
     this.physics.add.collider(this.player, this.walls);
+    this.physics.add.collider(this.player, this.furniture);
 
     // Smooth camera follow zoomed in slightly so panning is visible across campus
     this.physics.world.setBounds(0, 0, MAP_WIDTH, MAP_HEIGHT);
