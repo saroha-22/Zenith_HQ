@@ -59,8 +59,13 @@ const SPAWN_POINT = { x: 400, y: 464, room: 'Entrance' };
 const INTEREST_RADIUS = 420; // pixels: send moves only to nearby players or same room
 const MIN_MOVE_INTERVAL_MS = 35;
 const STATE_DEBOUNCE_MS = 50;
+const CHAT_MAX_LEN = 200;
+const CHAT_RATE_LIMIT_MS = 1000;
+const CHAT_HISTORY_LIMIT = 50;
 const players = new Map();
 const lastMoveAt = new Map();
+const lastChatAt = new Map();
+const chatHistory = [];
 let colorIndex = 0;
 let stateTimer = null;
 
@@ -144,7 +149,9 @@ io.on('connection', (socket) => {
     };
 
     players.set(socket.id, player);
+    socket.join('campus');
     socket.emit('currentPlayers', Array.from(players.values()));
+    socket.emit('chat:history', chatHistory);
     socket.broadcast.emit('playerJoined', player);
     broadcastState();
   });
@@ -188,6 +195,7 @@ io.on('connection', (socket) => {
   socket.on('disconnect', (reason) => {
     console.log(`Socket disconnected: ${socket.id} (${reason})`);
     lastMoveAt.delete(socket.id);
+    lastChatAt.delete(socket.id);
     const player = players.get(socket.id);
     if (player) {
       const prevRoom = player.room;
@@ -254,6 +262,38 @@ io.on('connection', (socket) => {
   socket.on('video-ice-candidate', ({ to, candidate } = {}) => {
     if (!to || !candidate || !canShareVideo(socket.id, to)) return;
     io.to(to).emit('video-ice-candidate', { from: socket.id, candidate });
+  });
+
+  // Public text chat (in-memory last 50 messages, 1 msg/sec, max 200 chars)
+  socket.on('chat:send', (payload = {}) => {
+    const player = players.get(socket.id);
+    if (!player) return;
+
+    const rawText = typeof payload?.text === 'string' ? payload.text : '';
+    const cleanText = rawText.trim().slice(0, CHAT_MAX_LEN);
+    if (!cleanText) return;
+
+    const now = Date.now();
+    const last = lastChatAt.get(socket.id) || 0;
+    if (now - last < CHAT_RATE_LIMIT_MS) return;
+    lastChatAt.set(socket.id, now);
+
+    const message = {
+      id: `${now}-${socket.id.slice(0, 6)}-${Math.random().toString(36).slice(2, 6)}`,
+      senderId: socket.id,
+      name: player.name,
+      color: player.color,
+      face: player.face,
+      text: cleanText,
+      ts: now,
+    };
+
+    chatHistory.push(message);
+    if (chatHistory.length > CHAT_HISTORY_LIMIT) {
+      chatHistory.shift();
+    }
+
+    io.to('campus').emit('chat:message', message);
   });
 });
 

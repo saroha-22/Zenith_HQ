@@ -160,6 +160,32 @@ export default class CampusScene extends Phaser.Scene {
       left: Phaser.Input.Keyboard.KeyCodes.A,
       right: Phaser.Input.Keyboard.KeyCodes.D,
     });
+
+    // Pause Phaser keyboard capture while typing in chat; restore on blur or map click
+    this.chatFocused = false;
+    const handleChatFocus = (event) => {
+      const focused = Boolean(event?.detail);
+      this.chatFocused = focused;
+      this.input.keyboard.enabled = !focused;
+      if (focused) {
+        this.input.keyboard.resetKeys();
+        if (this.player?.body) this.player.body.setVelocity(0, 0);
+      }
+    };
+    window.addEventListener('zenith:chat-focus', handleChatFocus);
+
+    this.input.on('pointerdown', () => {
+      if (document.activeElement && typeof document.activeElement.blur === 'function') {
+        document.activeElement.blur();
+      }
+      this.chatFocused = false;
+      this.input.keyboard.enabled = true;
+    });
+
+    this.events.once('shutdown', () => {
+      window.removeEventListener('zenith:chat-focus', handleChatFocus);
+      this.input.keyboard.enabled = true;
+    });
   }
 
   setupMultiplayer() {
@@ -244,6 +270,11 @@ export default class CampusScene extends Phaser.Scene {
 
   update(time) {
     if (!this.player || !this.player.body) return;
+
+    if (this.chatFocused) {
+      this.player.body.setVelocity(0, 0);
+      return;
+    }
 
     let vx = 0;
     let vy = 0;

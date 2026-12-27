@@ -4,6 +4,7 @@ import CampusCanvas from './components/CampusCanvas';
 import Dashboard from './components/Dashboard';
 import VoiceChatPanel from './components/VoiceChatPanel';
 import StudyRoomVideo from './components/StudyRoomVideo';
+import PublicChat from './components/PublicChat';
 import { STUDY_ROOMS } from './game/campusMap';
 import { supabase } from './utils/supabase';
 
@@ -341,6 +342,10 @@ export default function App() {
             </ul>
           </section>
         </aside>
+
+        <div className="public-chat-dock">
+          <PublicChat socket={socket} />
+        </div>
       </main>
     </div>
   );
