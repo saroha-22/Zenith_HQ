@@ -30,6 +30,7 @@ export default class CampusScene extends Phaser.Scene {
   constructor() {
     super({ key: 'CampusScene' });
     this.remotePlayers = new Map();
+    this.doors = [];
     this.lastEmitTime = 0;
     this.lastSentPos = { x: SPAWN_POINT.x, y: SPAWN_POINT.y, room: 'Entrance' };
     this.currentRoomName = 'Entrance';
@@ -41,6 +42,7 @@ export default class CampusScene extends Phaser.Scene {
 
     this.drawMap(grid);
     this.drawWallDecorations();
+    this.drawDoors();
     this.drawDecorations();
     this.drawLabels();
     this.createLocalPlayer();
@@ -92,7 +94,8 @@ export default class CampusScene extends Phaser.Scene {
             wg.fillRect(x - 16, y + 22, 32, 4);
           }
         } else if (tileType === 'door') {
-          rect.setStrokeStyle(1, 0xf59e0b, 0.55);
+          rect.setFillStyle(0x473325);
+          rect.setStrokeStyle(1, 0x78553a, 0.35);
         } else {
           rect.setStrokeStyle(1, 0xffffff, 0.05);
         }
@@ -189,6 +192,101 @@ export default class CampusScene extends Phaser.Scene {
     drawNoticeBoard(6.5 * TILE_SIZE, 370, 32, 14);
     drawClock(14.5 * TILE_SIZE, 370, 6.5);
     drawNoticeBoard(17.5 * TILE_SIZE, 370, 32, 14);
+  }
+
+  drawDoors() {
+    this.doors = [];
+    const doorways = [
+      { cx: 6 * TILE_SIZE, cy: 6.5 * TILE_SIZE, width: 2 * TILE_SIZE }, // Library
+      { cx: 18 * TILE_SIZE, cy: 6.5 * TILE_SIZE, width: 2 * TILE_SIZE }, // Classroom
+      { cx: 4 * TILE_SIZE, cy: 11.5 * TILE_SIZE, width: 2 * TILE_SIZE }, // Study Room A
+      { cx: 12.5 * TILE_SIZE, cy: 11.5 * TILE_SIZE, width: 3 * TILE_SIZE }, // Entrance
+      { cx: 20 * TILE_SIZE, cy: 11.5 * TILE_SIZE, width: 2 * TILE_SIZE }, // Study Room B
+    ];
+
+    for (const dw of doorways) {
+      const halfW = dw.width / 2;
+      const frame = this.add.graphics().setDepth(3);
+      // Warm threshold strip
+      frame.fillStyle(0x3f2d1f, 0.9);
+      frame.fillRect(dw.cx - halfW, dw.cy - 16, dw.width, 32);
+      frame.lineStyle(1, 0x78553a, 0.7);
+      frame.strokeRect(dw.cx - halfW, dw.cy - 16, dw.width, 32);
+
+      // Left & right wooden door leaves (visual only — never block or trap players)
+      const leafW = halfW - 2;
+      const makeLeaf = (isRight) => {
+        const c = this.add.container(dw.cx + (isRight ? 1 : -1) * (leafW / 2), dw.cy).setDepth(6);
+        const lg = this.add.graphics();
+        // Main wood plank
+        lg.fillStyle(0x8a5228, 1);
+        lg.fillRoundedRect(-leafW / 2, -9, leafW, 18, 2);
+        lg.lineStyle(1.5, 0x45220a, 0.9);
+        lg.strokeRoundedRect(-leafW / 2, -9, leafW, 18, 2);
+        // Inner recessed panel
+        lg.fillStyle(0x9c6234, 1);
+        lg.fillRect(-leafW / 2 + 4, -5, Math.max(4, leafW - 8), 10);
+        // Brass handle
+        const hx = isRight ? -leafW / 2 + 5 : leafW / 2 - 5;
+        lg.fillStyle(0xfbbf24, 1);
+        lg.fillCircle(hx, 0, 2.2);
+        lg.fillStyle(0x92400e, 0.65);
+        lg.fillCircle(hx, 0.6, 0.9);
+        c.add(lg);
+        return c;
+      };
+
+      const leftLeaf = makeLeaf(false);
+      const rightLeaf = makeLeaf(true);
+
+      // Outer door frame posts on top edges
+      const posts = this.add.graphics().setDepth(7);
+      posts.fillStyle(0x45220a, 1);
+      posts.fillRect(dw.cx - halfW - 2, dw.cy - 16, 4, 32);
+      posts.fillRect(dw.cx + halfW - 2, dw.cy - 16, 4, 32);
+
+      this.doors.push({
+        cx: dw.cx,
+        cy: dw.cy,
+        leafW,
+        leftLeaf,
+        rightLeaf,
+        open: 0,
+        triggerDist: 64,
+      });
+    }
+  }
+
+  updateDoors(dt) {
+    if (!this.doors || this.doors.length === 0) return;
+
+    for (const door of this.doors) {
+      let someoneNear = false;
+      if (this.player) {
+        const dLocal = Math.hypot(this.player.x - door.cx, this.player.y - door.cy);
+        if (dLocal < door.triggerDist) someoneNear = true;
+      }
+      if (!someoneNear) {
+        for (const remote of this.remotePlayers.values()) {
+          if (Math.hypot(remote.x - door.cx, remote.y - door.cy) < door.triggerDist) {
+            someoneNear = true;
+            break;
+          }
+        }
+      }
+
+      const target = someoneNear ? 1 : 0;
+      const speed = 7.5;
+      door.open += (target - door.open) * Math.min(1, dt * speed);
+      if (Math.abs(target - door.open) < 0.01) door.open = target;
+
+      const closedOffset = door.leafW / 2;
+      const slide = door.open * (door.leafW - 2);
+      door.leftLeaf.x = door.cx - closedOffset - slide;
+      door.rightLeaf.x = door.cx + closedOffset + slide;
+      door.leftLeaf.setAlpha(1 - door.open * 0.25);
+      door.rightLeaf.setAlpha(1 - door.open * 0.25);
+    }
   }
 
   drawDecorations() {
@@ -410,6 +508,9 @@ export default class CampusScene extends Phaser.Scene {
       const remoteMoving = time - remote.lastMoveTime < 160;
       remote.char.update(remoteMoving, remote.dirX, dt);
     }
+
+    // Smoothly open/close wooden doors when any player is nearby
+    this.updateDoors(dt);
 
     if (this.chatFocused) {
       this.player.body.setVelocity(0, 0);
