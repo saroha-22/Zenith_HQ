@@ -56,8 +56,25 @@ const PLAYER_COLORS = [
 const FACES = ['🙂', '😎', '🤓', '🥳', '🐱', '🦊'];
 const STUDY_ROOMS = new Set(['Study Room A', 'Study Room B']);
 const SPAWN_POINT = { x: 400, y: 464, room: 'Entrance' };
+const INTEREST_RADIUS = 420; // pixels: send moves only to nearby players or same room
+const MIN_MOVE_INTERVAL_MS = 35;
+const STATE_DEBOUNCE_MS = 50;
 const players = new Map();
+const lastMoveAt = new Map();
 let colorIndex = 0;
+let stateTimer = null;
+
+function shouldReceiveMove(viewer, mover, prevRoom, nextRoom) {
+  if (!viewer || viewer.id === mover.id) return false;
+  // Always deliver room transitions so study room UI stays accurate
+  if (prevRoom !== nextRoom) return true;
+  // Same study room always receives movement updates
+  if (STUDY_ROOMS.has(nextRoom) && viewer.room === nextRoom) return true;
+  // Skip updates inside a study room for viewers outside that room
+  if (STUDY_ROOMS.has(nextRoom) && viewer.room !== nextRoom) return false;
+  // Open campus: only send to viewers within interest radius
+  return Math.hypot(viewer.x - mover.x, viewer.y - mover.y) <= INTEREST_RADIUS;
+}
 
 function getRoomMembers(roomName) {
   const members = [];
@@ -93,9 +110,13 @@ function syncStudyRoomMembership(socket, prevRoom, nextRoom) {
 }
 
 function broadcastState() {
-  io.emit('stateUpdate', {
-    players: Array.from(players.values()),
-  });
+  if (stateTimer) return;
+  stateTimer = setTimeout(() => {
+    stateTimer = null;
+    io.emit('stateUpdate', {
+      players: Array.from(players.values()),
+    });
+  }, STATE_DEBOUNCE_MS);
 }
 
 io.on('connection', (socket) => {
@@ -132,17 +153,31 @@ io.on('connection', (socket) => {
     const player = players.get(socket.id);
     if (!player) return;
 
+    const nextRoom = typeof room === 'string' || room === null ? room : player.room;
     const prevRoom = player.room;
-    if (typeof x === 'number') player.x = x;
-    if (typeof y === 'number') player.y = y;
-    if (typeof room === 'string' || room === null) player.room = room;
+    const now = Date.now();
+    const last = lastMoveAt.get(socket.id) || 0;
+    if (nextRoom === prevRoom && now - last < MIN_MOVE_INTERVAL_MS) {
+      return;
+    }
+    lastMoveAt.set(socket.id, now);
 
-    socket.broadcast.emit('playerMoved', {
+    if (typeof x === 'number' && Number.isFinite(x)) player.x = Math.round(x);
+    if (typeof y === 'number' && Number.isFinite(y)) player.y = Math.round(y);
+    player.room = nextRoom;
+
+    const payload = {
       id: socket.id,
       x: player.x,
       y: player.y,
       room: player.room,
-    });
+    };
+
+    for (const [viewerId, viewer] of players.entries()) {
+      if (shouldReceiveMove(viewer, player, prevRoom, nextRoom)) {
+        io.to(viewerId).emit('playerMoved', payload);
+      }
+    }
 
     if (prevRoom !== player.room) {
       syncStudyRoomMembership(socket, prevRoom, player.room);
@@ -152,6 +187,7 @@ io.on('connection', (socket) => {
 
   socket.on('disconnect', (reason) => {
     console.log(`Socket disconnected: ${socket.id} (${reason})`);
+    lastMoveAt.delete(socket.id);
     const player = players.get(socket.id);
     if (player) {
       const prevRoom = player.room;
