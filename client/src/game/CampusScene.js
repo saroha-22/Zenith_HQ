@@ -40,6 +40,7 @@ export default class CampusScene extends Phaser.Scene {
     this.walls = this.physics.add.staticGroup();
 
     this.drawMap(grid);
+    this.drawWallDecorations();
     this.drawDecorations();
     this.drawLabels();
     this.createLocalPlayer();
@@ -58,9 +59,38 @@ export default class CampusScene extends Phaser.Scene {
         const rect = this.add.rectangle(x, y, TILE_SIZE, TILE_SIZE, color);
 
         if (tileType === 'wall') {
-          rect.setStrokeStyle(1, 0x475569, 0.9);
+          // Keep exact same 32x32 physics wall body for unchanged collisions
+          rect.setFillStyle(0x3b4a5e);
           this.walls.add(rect);
-          this.add.rectangle(x, y - 10, TILE_SIZE - 4, 4, 0x64748b, 0.45);
+
+          const hasFloorBelow = row + 1 < MAP_ROWS && grid[row + 1][col] !== 'wall';
+          const wg = this.add.graphics().setDepth(1);
+
+          // Lighter top edge / wall cap
+          wg.fillStyle(0x7c8ea6, 1);
+          wg.fillRect(x - 16, y - 16, 32, 9);
+          wg.fillStyle(0x94a3b8, 0.55);
+          wg.fillRect(x - 16, y - 16, 32, 2);
+
+          // Darker front face
+          wg.fillStyle(0x334155, 1);
+          wg.fillRect(x - 16, y - 7, 32, 19);
+          wg.fillStyle(0x475569, 0.35);
+          wg.fillRect(x - 16, y - 7, 32, 2);
+
+          // Baseboard / skirting line
+          wg.fillStyle(0x1e293b, 1);
+          wg.fillRect(x - 16, y + 12, 32, 4);
+          wg.lineStyle(1, 0x0f172a, 0.35);
+          wg.strokeRect(x - 16, y - 16, 32, 32);
+
+          // Soft drop shadow on the floor below this wall
+          if (hasFloorBelow) {
+            wg.fillStyle(0x0f172a, 0.24);
+            wg.fillRect(x - 16, y + 16, 32, 6);
+            wg.fillStyle(0x0f172a, 0.1);
+            wg.fillRect(x - 16, y + 22, 32, 4);
+          }
         } else if (tileType === 'door') {
           rect.setStrokeStyle(1, 0xf59e0b, 0.55);
         } else {
@@ -68,6 +98,97 @@ export default class CampusScene extends Phaser.Scene {
         }
       }
     }
+  }
+
+  drawWallDecorations() {
+    const g = this.add.graphics().setDepth(2);
+
+    const drawWindow = (cx, cy, w = 44, h = 15) => {
+      g.fillStyle(0x1e293b, 1);
+      g.fillRoundedRect(cx - w / 2 - 2, cy - h / 2 - 2, w + 4, h + 4, 2);
+      g.fillStyle(0x7dd3fc, 0.82);
+      g.fillRect(cx - w / 2, cy - h / 2, w, h);
+      // Soft diagonal glass reflection
+      g.fillStyle(0xe0f2fe, 0.55);
+      g.fillTriangle(cx - w / 2, cy - h / 2, cx - w / 2 + 12, cy - h / 2, cx - w / 2, cy + h / 2);
+      g.fillStyle(0xe0f2fe, 0.35);
+      g.fillTriangle(cx + 2, cy - h / 2, cx + 10, cy - h / 2, cx - 2, cy + h / 2);
+      // Mullion dividers
+      g.fillStyle(0x334155, 1);
+      g.fillRect(cx - 1, cy - h / 2, 2, h);
+      g.fillRect(cx - w / 2, cy - 1, w, 2);
+      // Window sill
+      g.fillStyle(0x94a3b8, 1);
+      g.fillRect(cx - w / 2 - 3, cy + h / 2 + 1, w + 6, 3);
+    };
+
+    const drawNoticeBoard = (cx, cy, w = 38, h = 16) => {
+      g.fillStyle(0x78350f, 1);
+      g.fillRoundedRect(cx - w / 2 - 2, cy - h / 2 - 2, w + 4, h + 4, 2);
+      g.fillStyle(0xb47b44, 1);
+      g.fillRect(cx - w / 2, cy - h / 2, w, h);
+      // Pinned sticky notes
+      const notes = [
+        { x: cx - 12, y: cy - 3, c: 0xfef08a },
+        { x: cx - 1, y: cy - 1, c: 0xbae6fd },
+        { x: cx + 9, y: cy - 3, c: 0xfbcfe8 },
+      ];
+      for (const n of notes) {
+        g.fillStyle(n.c, 1);
+        g.fillRect(n.x - 4, n.y - 3, 8, 8);
+        g.fillStyle(0xef4444, 1);
+        g.fillCircle(n.x, n.y - 2, 1.1);
+      }
+    };
+
+    const drawClock = (cx, cy, r = 7.5) => {
+      g.fillStyle(0x1e293b, 1);
+      g.fillCircle(cx, cy, r + 1.5);
+      g.fillStyle(0xf8fafc, 1);
+      g.fillCircle(cx, cy, r);
+      g.lineStyle(1.4, 0x0f172a, 1);
+      g.lineBetween(cx, cy, cx, cy - 4.5);
+      g.lineBetween(cx, cy, cx + 3.2, cy + 1.5);
+      g.fillStyle(0xef4444, 1);
+      g.fillCircle(cx, cy, 1.1);
+    };
+
+    const drawWhiteboard = (cx, cy, w = 68, h = 16) => {
+      g.fillStyle(0x475569, 1);
+      g.fillRoundedRect(cx - w / 2 - 2, cy - h / 2 - 2, w + 4, h + 4, 2);
+      g.fillStyle(0xf8fafc, 1);
+      g.fillRect(cx - w / 2, cy - h / 2, w, h);
+      // Subtle marker writing lines
+      g.lineStyle(1.2, 0x3b82f6, 0.7);
+      g.lineBetween(cx - 26, cy - 3, cx - 2, cy - 3);
+      g.lineStyle(1.2, 0x0f172a, 0.45);
+      g.lineBetween(cx - 26, cy + 2, cx + 10, cy + 2);
+      g.lineStyle(1.2, 0x10b981, 0.7);
+      g.lineBetween(cx + 14, cy - 2, cx + 26, cy - 2);
+      // Marker tray
+      g.fillStyle(0x94a3b8, 1);
+      g.fillRect(cx - w / 2 + 8, cy + h / 2 + 1, w - 16, 2.5);
+      g.fillStyle(0xef4444, 1);
+      g.fillRect(cx - 6, cy + h / 2, 6, 2);
+      g.fillStyle(0x2563eb, 1);
+      g.fillRect(cx + 3, cy + h / 2, 6, 2);
+    };
+
+    // North outer wall decorations (row 0, y ≈ 18)
+    drawWindow(3.5 * TILE_SIZE, 18);
+    drawWindow(8.5 * TILE_SIZE, 18);
+    drawWhiteboard(18 * TILE_SIZE, 18);
+    drawWindow(22 * TILE_SIZE, 18);
+
+    // Wall between top rooms and corridor (row 6, y ≈ 210)
+    drawNoticeBoard(9.5 * TILE_SIZE, 210);
+    drawClock(12.5 * TILE_SIZE, 210);
+    drawNoticeBoard(15 * TILE_SIZE, 210);
+
+    // Wall above Study Room A / Entrance / Study Room B (row 11, y ≈ 370)
+    drawNoticeBoard(6.5 * TILE_SIZE, 370, 32, 14);
+    drawClock(14.5 * TILE_SIZE, 370, 6.5);
+    drawNoticeBoard(17.5 * TILE_SIZE, 370, 32, 14);
   }
 
   drawDecorations() {
