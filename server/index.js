@@ -196,6 +196,29 @@ io.on('connection', (socket) => {
       camEnabled: Boolean(player.camEnabled),
     });
   });
+
+  // Study room video signalling (strictly isolated to same study room)
+  const canShareVideo = (fromId, toId) => {
+    const sender = players.get(fromId);
+    const receiver = players.get(toId);
+    if (!sender || !receiver) return false;
+    return STUDY_ROOMS.has(sender.room) && sender.room === receiver.room;
+  };
+
+  socket.on('video-offer', ({ to, offer } = {}) => {
+    if (!to || !offer || !canShareVideo(socket.id, to)) return;
+    io.to(to).emit('video-offer', { from: socket.id, offer });
+  });
+
+  socket.on('video-answer', ({ to, answer } = {}) => {
+    if (!to || !answer || !canShareVideo(socket.id, to)) return;
+    io.to(to).emit('video-answer', { from: socket.id, answer });
+  });
+
+  socket.on('video-ice-candidate', ({ to, candidate } = {}) => {
+    if (!to || !candidate || !canShareVideo(socket.id, to)) return;
+    io.to(to).emit('video-ice-candidate', { from: socket.id, candidate });
+  });
 });
 
 server.listen(PORT, () => {
