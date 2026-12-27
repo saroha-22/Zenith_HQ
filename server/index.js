@@ -66,7 +66,6 @@ const LEGACY_FACE_TO_CHARACTER = {
 };
 const STUDY_ROOMS = new Set(['Study Room A', 'Study Room B']);
 const SPAWN_POINT = { x: 400, y: 464, room: 'Entrance' };
-const INTEREST_RADIUS = 420; // pixels: send moves only to nearby players or same room
 const MIN_MOVE_INTERVAL_MS = 35;
 const STATE_DEBOUNCE_MS = 50;
 const CHAT_MAX_LEN = 200;
@@ -79,16 +78,8 @@ const chatHistory = [];
 let colorIndex = 0;
 let stateTimer = null;
 
-function shouldReceiveMove(viewer, mover, prevRoom, nextRoom) {
-  if (!viewer || viewer.id === mover.id) return false;
-  // Always deliver room transitions so study room UI stays accurate
-  if (prevRoom !== nextRoom) return true;
-  // Same study room always receives movement updates
-  if (STUDY_ROOMS.has(nextRoom) && viewer.room === nextRoom) return true;
-  // Skip updates inside a study room for viewers outside that room
-  if (STUDY_ROOMS.has(nextRoom) && viewer.room !== nextRoom) return false;
-  // Open campus: only send to viewers within interest radius
-  return Math.hypot(viewer.x - mover.x, viewer.y - mover.y) <= INTEREST_RADIUS;
+function shouldReceiveMove(viewer, mover) {
+  return Boolean(viewer) && viewer.id !== mover.id;
 }
 
 function getRoomMembers(roomName) {
@@ -201,7 +192,7 @@ io.on('connection', (socket) => {
     };
 
     for (const [viewerId, viewer] of players.entries()) {
-      if (shouldReceiveMove(viewer, player, prevRoom, nextRoom)) {
+      if (shouldReceiveMove(viewer, player)) {
         io.to(viewerId).emit('playerMoved', payload);
       }
     }
