@@ -532,16 +532,30 @@ export default class CampusScene extends Phaser.Scene {
 
     // Pause Phaser keyboard capture while typing in chat; restore on blur or map click
     this.chatFocused = false;
+    this.joystickVec = { x: 0, y: 0 };
     const handleChatFocus = (event) => {
       const focused = Boolean(event?.detail);
       this.chatFocused = focused;
       this.input.keyboard.enabled = !focused;
       if (focused) {
         this.input.keyboard.resetKeys();
+        this.joystickVec = { x: 0, y: 0 };
         if (this.player?.body) this.player.body.setVelocity(0, 0);
       }
     };
+    const handleJoystick = (event) => {
+      const d = event?.detail;
+      if (!d) {
+        this.joystickVec = { x: 0, y: 0 };
+        return;
+      }
+      this.joystickVec = {
+        x: typeof d.x === 'number' ? d.x : 0,
+        y: typeof d.y === 'number' ? d.y : 0,
+      };
+    };
     window.addEventListener('zenith:chat-focus', handleChatFocus);
+    window.addEventListener('zenith:joystick', handleJoystick);
 
     this.input.on('pointerdown', () => {
       if (document.activeElement && typeof document.activeElement.blur === 'function') {
@@ -553,6 +567,7 @@ export default class CampusScene extends Phaser.Scene {
 
     this.events.once('shutdown', () => {
       window.removeEventListener('zenith:chat-focus', handleChatFocus);
+      window.removeEventListener('zenith:joystick', handleJoystick);
       this.input.keyboard.enabled = true;
     });
   }
@@ -674,12 +689,18 @@ export default class CampusScene extends Phaser.Scene {
     if (this.cursors.up.isDown || this.wasd.up.isDown) vy -= 1;
     if (this.cursors.down.isDown || this.wasd.down.isDown) vy += 1;
 
-    const isMoving = vx !== 0 || vy !== 0;
+    // Combine touch joystick input when keyboard isn't overriding
+    if (vx === 0 && vy === 0 && this.joystickVec) {
+      vx = this.joystickVec.x;
+      vy = this.joystickVec.y;
+    }
 
-    if (vx !== 0 && vy !== 0) {
-      const norm = Math.SQRT1_2;
-      vx *= norm;
-      vy *= norm;
+    const isMoving = Math.abs(vx) > 0.05 || Math.abs(vy) > 0.05;
+
+    const mag = Math.hypot(vx, vy);
+    if (mag > 1) {
+      vx /= mag;
+      vy /= mag;
     }
 
     this.player.body.setVelocity(vx * PLAYER_SPEED, vy * PLAYER_SPEED);
