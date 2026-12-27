@@ -2,13 +2,37 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { getIceServers } from '../utils/webrtc';
 import { STUDY_ROOM_NAMES } from '../utils/spatialAudio';
 
+function logVideoDiagnostics(reason, videoEl, stream) {
+  const track = stream?.getVideoTracks?.()[0] || null;
+  const info = {
+    reason,
+    hasTrack: Boolean(track),
+    label: track?.label ?? null,
+    readyState: track?.readyState ?? null,
+    enabled: track?.enabled ?? null,
+    muted: track?.muted ?? null,
+    settings: track?.getSettings?.() ?? null,
+    videoWidth: videoEl?.videoWidth ?? null,
+    videoHeight: videoEl?.videoHeight ?? null,
+    paused: videoEl?.paused ?? null,
+  };
+  console.log('[StudyRoomVideo]', info);
+  return info;
+}
+
+const NO_FRAMES_WARNING =
+  'No camera frames detected. Please check your camera cover/shutter, close other apps using the camera, or pick another camera below.';
+
 function RemoteVideoTile({ stream, name }) {
   const videoRef = useRef(null);
 
   useEffect(() => {
-    if (videoRef.current && stream) {
-      videoRef.current.srcObject = stream;
-    }
+    const el = videoRef.current;
+    if (!el || !stream) return;
+    el.srcObject = stream;
+    el.play().catch((err) => {
+      console.warn('[StudyRoomVideo] Remote video play() failed:', err.message);
+    });
   }, [stream]);
 
   return (
@@ -23,13 +47,36 @@ export default function StudyRoomVideo({ socket, players, currentRoom }) {
   const inStudyRoom = STUDY_ROOM_NAMES.has(currentRoom);
   const [camOn, setCamOn] = useState(false);
   const [camError, setCamError] = useState('');
+  const [camWarning, setCamWarning] = useState('');
+  const [streamVersion, setStreamVersion] = useState(0);
+  const [cameras, setCameras] = useState([]);
+  const [selectedDeviceId, setSelectedDeviceId] = useState('');
   const [remoteStreams, setRemoteStreams] = useState({}); // peerId -> MediaStream
 
   const localVideoRef = useRef(null);
   const localStreamRef = useRef(null);
+  const frameTimerRef = useRef(null);
   // Each camera has its own one-way connection, so the two directions never clash
   const outgoingRef = useRef(new Map()); // my camera -> them
   const incomingRef = useRef(new Map()); // their camera -> me
+
+  const clearFrameTimer = useCallback(() => {
+    if (frameTimerRef.current) {
+      clearTimeout(frameTimerRef.current);
+      frameTimerRef.current = null;
+    }
+  }, []);
+
+  const refreshCameras = useCallback(async () => {
+    if (!navigator.mediaDevices?.enumerateDevices) return;
+    try {
+      const devices = await navigator.mediaDevices.enumerateDevices();
+      const videoInputs = devices.filter((d) => d.kind === 'videoinput');
+      setCameras(videoInputs);
+    } catch (err) {
+      console.warn('[StudyRoomVideo] enumerateDevices failed:', err.message);
+    }
+  }, []);
 
   const closePc = (map, peerId) => {
     const pc = map.get(peerId);
@@ -72,6 +119,7 @@ export default function StudyRoomVideo({ socket, players, currentRoom }) {
   );
 
   const stopCamera = useCallback(() => {
+    clearFrameTimer();
     for (const id of Array.from(outgoingRef.current.keys())) {
       closePc(outgoingRef.current, id);
     }
@@ -81,8 +129,12 @@ export default function StudyRoomVideo({ socket, players, currentRoom }) {
       }
       localStreamRef.current = null;
     }
+    if (localVideoRef.current) {
+      localVideoRef.current.srcObject = null;
+    }
+    setCamWarning('');
     setCamOn(false);
-  }, []);
+  }, [clearFrameTimer]);
 
   const stopAll = useCallback(() => {
     stopCamera();
@@ -91,12 +143,77 @@ export default function StudyRoomVideo({ socket, players, currentRoom }) {
     }
   }, [stopCamera, closeIncoming]);
 
-  // The <video> box only exists once camOn is true, so attach the stream afterwards
+  // Listen for camera plug/unplug changes
   useEffect(() => {
-    if (camOn && localVideoRef.current) {
-      localVideoRef.current.srcObject = localStreamRef.current;
+    if (!inStudyRoom || !navigator.mediaDevices?.addEventListener) return;
+    refreshCameras();
+    navigator.mediaDevices.addEventListener('devicechange', refreshCameras);
+    return () => {
+      navigator.mediaDevices.removeEventListener('devicechange', refreshCameras);
+    };
+  }, [inStudyRoom, refreshCameras]);
+
+  // Attach stream, explicitly call play(), log diagnostics, and watch for muted/no frames
+  useEffect(() => {
+    if (!camOn) return;
+    const videoEl = localVideoRef.current;
+    const stream = localStreamRef.current;
+    if (!videoEl || !stream) return;
+
+    const track = stream.getVideoTracks()[0];
+    videoEl.srcObject = stream;
+    logVideoDiagnostics('attached-srcObject', videoEl, stream);
+
+    videoEl.play().catch((err) => {
+      console.warn('[StudyRoomVideo] Local video play() failed:', err.message);
+      setCamError(`Browser blocked video preview playback: ${err.message}`);
+    });
+
+    if (track?.muted) {
+      setCamWarning(NO_FRAMES_WARNING);
     }
-  }, [camOn]);
+
+    const handleMute = () => {
+      logVideoDiagnostics('track-muted', videoEl, stream);
+      setCamWarning(NO_FRAMES_WARNING);
+    };
+
+    const handleUnmute = () => {
+      logVideoDiagnostics('track-unmuted', videoEl, stream);
+      if (videoEl.videoWidth > 0) setCamWarning('');
+    };
+
+    const handleLoadedData = () => {
+      logVideoDiagnostics('loadeddata', videoEl, stream);
+      if (videoEl.videoWidth > 0 && !track?.muted) {
+        clearFrameTimer();
+        setCamWarning('');
+      }
+    };
+
+    track?.addEventListener('mute', handleMute);
+    track?.addEventListener('unmute', handleUnmute);
+    videoEl.addEventListener('loadeddata', handleLoadedData);
+
+    clearFrameTimer();
+    frameTimerRef.current = setTimeout(() => {
+      const info = logVideoDiagnostics('3s-check', videoEl, stream);
+      if (info.muted || !info.videoWidth || info.videoWidth === 0) {
+        setCamWarning(NO_FRAMES_WARNING);
+      } else if (info.paused) {
+        videoEl.play().catch((err) => {
+          console.warn('[StudyRoomVideo] Retry play() failed:', err.message);
+        });
+      }
+    }, 3000);
+
+    return () => {
+      clearFrameTimer();
+      track?.removeEventListener('mute', handleMute);
+      track?.removeEventListener('unmute', handleUnmute);
+      videoEl.removeEventListener('loadeddata', handleLoadedData);
+    };
+  }, [camOn, streamVersion, clearFrameTimer]);
 
   // Stop everything when leaving the study room
   useEffect(() => {
@@ -202,8 +319,47 @@ export default function StudyRoomVideo({ socket, players, currentRoom }) {
     }
   }, [socket, inStudyRoom, camOn, players, currentRoom, createPeer, closeIncoming]);
 
+  const startStream = async (deviceId) => {
+    const videoConstraints = deviceId
+      ? { deviceId: { exact: deviceId }, width: { ideal: 320 }, height: { ideal: 240 } }
+      : { width: { ideal: 320 }, height: { ideal: 240 } };
+
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: videoConstraints,
+      audio: false,
+    });
+
+    // Stop previous tracks before replacing
+    if (localStreamRef.current) {
+      for (const track of localStreamRef.current.getTracks()) {
+        track.stop();
+      }
+    }
+
+    localStreamRef.current = stream;
+    const newTrack = stream.getVideoTracks()[0];
+    const activeDeviceId = newTrack?.getSettings?.().deviceId;
+    if (activeDeviceId) setSelectedDeviceId(activeDeviceId);
+
+    // Replace track on active outgoing peer connections so classmates see the new camera
+    for (const pc of outgoingRef.current.values()) {
+      const sender = pc.getSenders().find((s) => s.track && s.track.kind === 'video');
+      if (sender && newTrack) {
+        sender.replaceTrack(newTrack).catch((err) => {
+          console.warn('[StudyRoomVideo] replaceTrack failed:', err.message);
+        });
+      }
+    }
+
+    await refreshCameras();
+    setCamWarning('');
+    setStreamVersion((v) => v + 1);
+    return stream;
+  };
+
   const handleToggleCamera = async () => {
     setCamError('');
+    setCamWarning('');
     if (camOn) {
       stopCamera();
       if (socket) socket.emit('media-status', { camEnabled: false });
@@ -216,11 +372,7 @@ export default function StudyRoomVideo({ socket, players, currentRoom }) {
     }
 
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: { width: { ideal: 320 }, height: { ideal: 240 } },
-        audio: false,
-      });
-      localStreamRef.current = stream;
+      await startStream(selectedDeviceId || undefined);
       // Announce first, so the offer that follows is not undone by an old status
       if (socket) socket.emit('media-status', { camEnabled: true });
       setCamOn(true);
@@ -230,6 +382,18 @@ export default function StudyRoomVideo({ socket, players, currentRoom }) {
           ? 'Camera permission denied. Please allow camera access in your browser.'
           : `Could not access camera: ${err.message}`,
       );
+    }
+  };
+
+  const handleCameraChange = async (e) => {
+    const nextDeviceId = e.target.value;
+    setSelectedDeviceId(nextDeviceId);
+    setCamError('');
+    if (!camOn) return;
+    try {
+      await startStream(nextDeviceId);
+    } catch (err) {
+      setCamError(`Could not switch camera: ${err.message}`);
     }
   };
 
@@ -253,6 +417,24 @@ export default function StudyRoomVideo({ socket, players, currentRoom }) {
         {camOn ? 'Camera Off' : 'Camera On'}
       </button>
 
+      {cameras.length > 0 && (
+        <label className="camera-picker">
+          <span className="camera-picker-label">Camera</span>
+          <select
+            className="camera-select"
+            value={selectedDeviceId}
+            onChange={handleCameraChange}
+          >
+            {cameras.map((cam, index) => (
+              <option key={cam.deviceId || index} value={cam.deviceId}>
+                {cam.label || `Camera ${index + 1}`}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+
+      {camWarning && <p className="voice-warning">{camWarning}</p>}
       {camError && <p className="voice-error">{camError}</p>}
 
       {(camOn || remoteEntries.length > 0) && (

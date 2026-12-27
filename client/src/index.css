@@ -563,6 +563,44 @@ body {
   color: #fca5a5;
 }
 
+.voice-warning {
+  margin-top: 6px;
+  font-size: 12px;
+  color: #fde68a;
+  background: rgba(245, 158, 11, 0.12);
+  border: 1px solid rgba(251, 191, 36, 0.35);
+  border-radius: 8px;
+  padding: 6px 8px;
+}
+
+.camera-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 8px;
+}
+
+.camera-picker-label {
+  font-size: 11px;
+  color: #94a3b8;
+  font-weight: 600;
+}
+
+.camera-select {
+  width: 100%;
+  padding: 6px 8px;
+  border-radius: 8px;
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  background: #0f172a;
+  color: #f8fafc;
+  font-size: 12px;
+  outline: none;
+}
+
+.camera-select:focus {
+  border-color: #38bdf8;
+}
+
 /* Study Room Video */
 .video-grid {
   margin-top: 10px;
