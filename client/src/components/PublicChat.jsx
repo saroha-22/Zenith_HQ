@@ -27,7 +27,9 @@ function setChatInputActive(active) {
 }
 
 export default function PublicChat({ socket }) {
-  const [collapsed, setCollapsed] = useState(false);
+  const [collapsed, setCollapsed] = useState(
+    () => typeof window !== 'undefined' && window.innerWidth < 900,
+  );
   const [messages, setMessages] = useState([]);
   const [unread, setUnread] = useState(0);
   const [text, setText] = useState('');

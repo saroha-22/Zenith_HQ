@@ -238,7 +238,22 @@ export default function VoiceChatPanel({ socket, players, currentRoom }) {
 
   // Stop microphone and close AudioContext when unmounting
   useEffect(() => {
+    const resumeOnFirstTap = () => {
+      if (audioCtxRef.current && audioCtxRef.current.state === 'suspended') {
+        audioCtxRef.current.resume().catch(() => {});
+      }
+      for (const audio of audioElsRef.current.values()) {
+        if (audio.paused && audio.srcObject) {
+          audio.play().catch(() => {});
+        }
+      }
+    };
+    window.addEventListener('pointerdown', resumeOnFirstTap, { once: true, passive: true });
+    window.addEventListener('touchstart', resumeOnFirstTap, { once: true, passive: true });
+
     return () => {
+      window.removeEventListener('pointerdown', resumeOnFirstTap);
+      window.removeEventListener('touchstart', resumeOnFirstTap);
       if (localStreamRef.current) {
         for (const track of localStreamRef.current.getTracks()) {
           track.stop();
