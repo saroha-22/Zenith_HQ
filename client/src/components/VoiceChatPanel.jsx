@@ -92,6 +92,15 @@ export default function VoiceChatPanel({ socket, players, currentRoom }) {
     [updatePeerCount],
   );
 
+  const attachMic = useCallback((pc) => {
+    const track = localStreamRef.current?.getAudioTracks?.()[0] || null;
+    const sender = pc?.getTransceivers?.()[0]?.sender;
+    if (!sender) return;
+    sender.replaceTrack(track).catch((err) => {
+      console.warn('WebRTC replaceTrack error:', err.message);
+    });
+  }, []);
+
   const ensurePeer = useCallback(
     (peerId) => {
       if (!socket || !peerId || peerId === socket.id) return null;
@@ -99,13 +108,6 @@ export default function VoiceChatPanel({ socket, players, currentRoom }) {
       if (existing) return existing;
 
       const pc = new RTCPeerConnection({ iceServers: getIceServers() });
-
-      const localStream = localStreamRef.current;
-      if (localStream) {
-        for (const track of localStream.getAudioTracks()) {
-          pc.addTrack(track, localStream);
-        }
-      }
 
       pc.onicecandidate = (event) => {
         if (event.candidate) {
@@ -117,7 +119,7 @@ export default function VoiceChatPanel({ socket, players, currentRoom }) {
       };
 
       pc.ontrack = (event) => {
-        const [stream] = event.streams;
+        const stream = event.streams[0] || new MediaStream([event.track]);
         if (!stream || !audioContainerRef.current) return;
         let audio = audioElsRef.current.get(peerId);
         if (!audio) {
@@ -173,6 +175,10 @@ export default function VoiceChatPanel({ socket, players, currentRoom }) {
         const pc = ensurePeer(from);
         if (!pc) return;
         await pc.setRemoteDescription(new RTCSessionDescription(offer));
+        if (pc.getTransceivers()[0]) {
+          pc.getTransceivers()[0].direction = 'sendrecv';
+        }
+        attachMic(pc);
         const answer = await pc.createAnswer();
         await pc.setLocalDescription(answer);
         socket.emit('webrtc-answer', { to: from, answer });
@@ -228,7 +234,7 @@ export default function VoiceChatPanel({ socket, players, currentRoom }) {
         closePeer(id);
       }
     };
-  }, [socket, ensurePeer, closePeer, applySpatialAudio]);
+  }, [socket, ensurePeer, closePeer, applySpatialAudio, attachMic]);
 
   // Stop microphone and close AudioContext when unmounting
   useEffect(() => {
@@ -248,7 +254,7 @@ export default function VoiceChatPanel({ socket, players, currentRoom }) {
 
   // Connect to other online players using deterministic offerer selection
   useEffect(() => {
-    if (!socket || !socket.id || !micEnabled) return;
+    if (!socket || !socket.id) return;
     const remoteIds = new Set(
       players.filter((p) => p.id && p.id !== socket.id).map((p) => p.id),
     );
@@ -262,6 +268,8 @@ export default function VoiceChatPanel({ socket, players, currentRoom }) {
       if (socket.id < peerId) {
         const pc = ensurePeer(peerId);
         if (!pc) continue;
+        pc.addTransceiver('audio', { direction: 'sendrecv' });
+        attachMic(pc);
         pc.createOffer()
           .then((offer) => pc.setLocalDescription(offer).then(() => offer))
           .then((offer) => {
@@ -270,7 +278,7 @@ export default function VoiceChatPanel({ socket, players, currentRoom }) {
           .catch((err) => console.warn('Could not create WebRTC offer:', err.message));
       }
     }
-  }, [socket, players, micEnabled, ensurePeer, closePeer]);
+  }, [socket, players, ensurePeer, closePeer, attachMic]);
 
   const handleEnableMic = async () => {
     setMicError('');
@@ -285,11 +293,9 @@ export default function VoiceChatPanel({ socket, players, currentRoom }) {
       setMicEnabled(true);
       setMuted(false);
 
-      // Attach audio tracks to any already-open peer connections
+      // Attach audio track to every already-open peer connection via replaceTrack
       for (const pc of peersRef.current.values()) {
-        for (const track of stream.getAudioTracks()) {
-          pc.addTrack(track, stream);
-        }
+        attachMic(pc);
       }
 
       if (socket) {
