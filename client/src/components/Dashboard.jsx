@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ROOMS } from '../game/campusMap';
+import CharacterAvatar from './CharacterAvatar';
 
 export default function Dashboard({
   playerName,
@@ -38,12 +39,13 @@ export default function Dashboard({
       <section className="dashboard-card">
         <div className="dashboard-header">
           <div className="dashboard-profile">
-            <div
-              className="dashboard-avatar"
-              style={{ backgroundColor: avatar.color }}
-              aria-hidden="true"
-            >
-              {avatar.face}
+            <div className="dashboard-avatar-wrap">
+              <CharacterAvatar
+                characterId={avatar.characterId}
+                color={avatar.color}
+                size={58}
+                walking={true}
+              />
             </div>
             <div>
               <span className="entry-badge">Student Dashboard</span>

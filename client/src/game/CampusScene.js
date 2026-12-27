@@ -10,6 +10,8 @@ import {
   buildMapGrid,
   getRoomAtPosition,
 } from './campusMap';
+import { createCharacterSprite } from './createCharacterSprite';
+import { normalizeCharacterId } from '../utils/characters';
 
 const TILE_COLORS = {
   wall: 0x334155,
@@ -23,14 +25,6 @@ const TILE_COLORS = {
 };
 
 const PLAYER_SPEED = 180;
-
-function hexToNumber(hex) {
-  if (typeof hex === 'number') return hex;
-  if (typeof hex === 'string' && hex.startsWith('#')) {
-    return parseInt(hex.slice(1), 16);
-  }
-  return 0x34d399;
-}
 
 export default class CampusScene extends Phaser.Scene {
   constructor() {
@@ -116,25 +110,33 @@ export default class CampusScene extends Phaser.Scene {
 
   createLocalPlayer() {
     const playerName = this.registry.get('playerName') || 'Student';
+    const auth = this.registry.get('socket')?.auth || {};
+    const charId = normalizeCharacterId(auth.characterId || auth.face);
+    const outfitColor = auth.color || '#38bdf8';
 
+    // Keep exact same 11px circle physics collider for unchanged collisions
     this.player = this.add
       .circle(SPAWN_POINT.x, SPAWN_POINT.y, 11, 0x38bdf8)
-      .setStrokeStyle(2, 0xffffff)
+      .setAlpha(0)
       .setDepth(10);
 
-    this.playerFace = this.add
-      .text(SPAWN_POINT.x, SPAWN_POINT.y, this.registry.get('socket')?.auth?.face || '🙂', { fontSize: '15px' })
-      .setOrigin(0.5)
-      .setDepth(10);
+    this.playerChar = createCharacterSprite(
+      this,
+      SPAWN_POINT.x,
+      SPAWN_POINT.y,
+      charId,
+      outfitColor,
+      10,
+    );
 
     this.physics.add.existing(this.player);
     this.player.body.setCircle(11);
     this.player.body.setCollideWorldBounds(true);
 
     this.playerLabel = this.add
-      .text(SPAWN_POINT.x, SPAWN_POINT.y - 22, playerName, {
+      .text(SPAWN_POINT.x, SPAWN_POINT.y - 35, playerName, {
         fontFamily: 'Inter, Segoe UI, sans-serif',
-        fontSize: '12px',
+        fontSize: '11px',
         fontStyle: 'bold',
         color: '#ffffff',
         backgroundColor: 'rgba(15, 23, 42, 0.85)',
@@ -195,15 +197,19 @@ export default class CampusScene extends Phaser.Scene {
     const addRemotePlayer = (p) => {
       if (!p || p.id === socket.id || this.remotePlayers.has(p.id)) return;
 
-      const sprite = this.add
-        .circle(p.x, p.y, 11, hexToNumber(p.color))
-        .setStrokeStyle(2, 0xe2e8f0)
-        .setDepth(8);
+      const char = createCharacterSprite(
+        this,
+        p.x,
+        p.y,
+        p.characterId || p.face,
+        p.color || '#34d399',
+        8,
+      );
 
       const label = this.add
-        .text(p.x, p.y - 22, p.name || 'Student', {
+        .text(p.x, p.y - 35, p.name || 'Student', {
           fontFamily: 'Inter, Segoe UI, sans-serif',
-          fontSize: '12px',
+          fontSize: '11px',
           fontStyle: 'bold',
           color: '#e2e8f0',
           backgroundColor: 'rgba(15, 23, 42, 0.8)',
@@ -212,29 +218,28 @@ export default class CampusScene extends Phaser.Scene {
         .setOrigin(0.5)
         .setDepth(9);
 
-      const face = this.add
-        .text(p.x, p.y, p.face || '🙂', { fontSize: '15px' })
-        .setOrigin(0.5)
-        .setDepth(8);
-
-      this.remotePlayers.set(p.id, { sprite, label, face });
+      this.remotePlayers.set(p.id, {
+        char,
+        label,
+        x: p.x,
+        y: p.y,
+        dirX: 1,
+        lastMoveTime: 0,
+      });
     };
 
     const removeRemotePlayer = (id) => {
       const remote = this.remotePlayers.get(id);
       if (!remote) return;
-      remote.sprite.destroy();
+      remote.char.destroy();
       remote.label.destroy();
-      remote.face.destroy();
       this.remotePlayers.delete(id);
     };
 
     const handleCurrentPlayers = (list) => {
       if (!Array.isArray(list)) return;
       for (const p of list) {
-        if (p.id === socket.id && p.color && this.player) {
-          this.player.setFillStyle(hexToNumber(p.color));
-        } else {
+        if (p.id !== socket.id) {
           addRemotePlayer(p);
         }
       }
@@ -245,9 +250,16 @@ export default class CampusScene extends Phaser.Scene {
     const handlePlayerMoved = ({ id, x, y }) => {
       const remote = this.remotePlayers.get(id);
       if (!remote) return;
-      remote.sprite.setPosition(x, y);
-      remote.label.setPosition(x, y - 22);
-      remote.face.setPosition(x, y);
+      const dx = x - remote.x;
+      const dy = y - remote.y;
+      if (Math.abs(dx) > 0.2) remote.dirX = dx < 0 ? -1 : 1;
+      if (Math.abs(dx) > 0.2 || Math.abs(dy) > 0.2) {
+        remote.lastMoveTime = this.time.now;
+      }
+      remote.x = x;
+      remote.y = y;
+      remote.char.setPosition(x, y);
+      remote.label.setPosition(x, y - 35);
     };
 
     const handlePlayerLeft = (id) => removeRemotePlayer(id);
@@ -268,11 +280,19 @@ export default class CampusScene extends Phaser.Scene {
     });
   }
 
-  update(time) {
+  update(time, delta) {
     if (!this.player || !this.player.body) return;
+    const dt = Math.min(0.05, (delta || 16) / 1000);
+
+    // Animate remote students even when local player is typing in chat
+    for (const remote of this.remotePlayers.values()) {
+      const remoteMoving = time - remote.lastMoveTime < 160;
+      remote.char.update(remoteMoving, remote.dirX, dt);
+    }
 
     if (this.chatFocused) {
       this.player.body.setVelocity(0, 0);
+      this.playerChar?.update(false, 0, dt);
       return;
     }
 
@@ -284,6 +304,8 @@ export default class CampusScene extends Phaser.Scene {
     if (this.cursors.up.isDown || this.wasd.up.isDown) vy -= 1;
     if (this.cursors.down.isDown || this.wasd.down.isDown) vy += 1;
 
+    const isMoving = vx !== 0 || vy !== 0;
+
     if (vx !== 0 && vy !== 0) {
       const norm = Math.SQRT1_2;
       vx *= norm;
@@ -291,8 +313,9 @@ export default class CampusScene extends Phaser.Scene {
     }
 
     this.player.body.setVelocity(vx * PLAYER_SPEED, vy * PLAYER_SPEED);
-    this.playerLabel.setPosition(this.player.x, this.player.y - 22);
-    this.playerFace.setPosition(this.player.x, this.player.y);
+    this.playerChar?.setPosition(this.player.x, this.player.y);
+    this.playerChar?.update(isMoving, vx, dt);
+    this.playerLabel.setPosition(this.player.x, this.player.y - 35);
 
     const detectedRoom = getRoomAtPosition(this.player.x, this.player.y);
     const roomName = detectedRoom ? detectedRoom.name : 'Hallway';

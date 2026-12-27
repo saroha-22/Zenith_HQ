@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import CharacterAvatar from './CharacterAvatar';
 
 const MAX_MESSAGE_LEN = 200;
 const EMOJIS = [
@@ -143,8 +144,12 @@ export default function PublicChat({ socket }) {
               messages.map((m) => (
                 <div key={m.id} className="chat-message">
                   <div className="chat-msg-meta">
-                    <span className="chat-face" aria-hidden="true">
-                      {m.face || '🙂'}
+                    <span className="chat-avatar" aria-hidden="true">
+                      <CharacterAvatar
+                        characterId={m.characterId || m.face}
+                        color={m.color || '#38bdf8'}
+                        size={22}
+                      />
                     </span>
                     <span
                       className="chat-author"

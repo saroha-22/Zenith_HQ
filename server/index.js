@@ -54,6 +54,16 @@ const PLAYER_COLORS = [
 ];
 
 const FACES = ['🙂', '😎', '🤓', '🥳', '🐱', '🦊'];
+const CHARACTER_IDS = ['hoodie', 'uniform', 'tshirt', 'jacket', 'kurta', 'sports'];
+const CHARACTER_ID_SET = new Set(CHARACTER_IDS);
+const LEGACY_FACE_TO_CHARACTER = {
+  '🙂': 'hoodie',
+  '🤓': 'uniform',
+  '🥳': 'tshirt',
+  '😎': 'jacket',
+  '🐱': 'kurta',
+  '🦊': 'sports',
+};
 const STUDY_ROOMS = new Set(['Study Room A', 'Study Room B']);
 const SPAWN_POINT = { x: 400, y: 464, room: 'Entrance' };
 const INTEREST_RADIUS = 420; // pixels: send moves only to nearby players or same room
@@ -85,7 +95,13 @@ function getRoomMembers(roomName) {
   const members = [];
   for (const p of players.values()) {
     if (p.room === roomName) {
-      members.push({ id: p.id, name: p.name, color: p.color, face: p.face });
+      members.push({
+        id: p.id,
+        name: p.name,
+        color: p.color,
+        face: p.face,
+        characterId: p.characterId,
+      });
     }
   }
   return members;
@@ -137,6 +153,9 @@ io.on('connection', (socket) => {
       ? picked.color
       : PLAYER_COLORS[colorIndex++ % PLAYER_COLORS.length];
     const face = FACES.includes(picked.face) ? picked.face : FACES[0];
+    const characterId = CHARACTER_ID_SET.has(picked.characterId)
+      ? picked.characterId
+      : (LEGACY_FACE_TO_CHARACTER[picked.face] || CHARACTER_IDS[0]);
 
     const player = {
       id: socket.id,
@@ -145,6 +164,7 @@ io.on('connection', (socket) => {
       y: SPAWN_POINT.y,
       color,
       face,
+      characterId,
       room: SPAWN_POINT.room,
     };
 
@@ -284,6 +304,7 @@ io.on('connection', (socket) => {
       name: player.name,
       color: player.color,
       face: player.face,
+      characterId: player.characterId,
       text: cleanText,
       ts: now,
     };

@@ -821,6 +821,125 @@ body {
   }
 }
 
+/* Chibi Student Character Picker & Walk Animation */
+.entry-card {
+  max-width: 480px;
+}
+
+.entry-color-row {
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+}
+
+.character-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.character-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 8px 6px;
+  border-radius: 12px;
+  border: 2px solid rgba(148, 163, 184, 0.2);
+  background: rgba(15, 23, 42, 0.72);
+  color: #f8fafc;
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s, transform 0.12s;
+}
+
+.character-card:hover {
+  border-color: rgba(56, 189, 248, 0.55);
+  background: rgba(30, 41, 59, 0.9);
+}
+
+.character-card.selected {
+  border-color: #38bdf8;
+  background: rgba(56, 189, 248, 0.14);
+  box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.2);
+}
+
+.character-name {
+  font-size: 12px;
+  font-weight: 700;
+  color: #f8fafc;
+}
+
+.character-sub {
+  font-size: 10px;
+  color: #94a3b8;
+}
+
+.dashboard-avatar-wrap {
+  width: 74px;
+  height: 78px;
+  border-radius: 16px;
+  background: rgba(15, 23, 42, 0.75);
+  border: 2px solid rgba(148, 163, 184, 0.25);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.chat-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 26px;
+  flex-shrink: 0;
+}
+
+/* Smooth CSS walking animation for lobby & dashboard previews */
+.chibi-svg .chibi-leg-l {
+  transform-origin: 26.5px 54px;
+}
+.chibi-svg .chibi-leg-r {
+  transform-origin: 37.5px 54px;
+}
+.chibi-svg .chibi-arm-l {
+  transform-origin: 16.5px 39px;
+}
+.chibi-svg .chibi-arm-r {
+  transform-origin: 47.5px 39px;
+}
+
+.chibi-svg.is-walking .chibi-leg-l {
+  animation: chibiSwingA 0.55s ease-in-out infinite alternate;
+}
+.chibi-svg.is-walking .chibi-leg-r {
+  animation: chibiSwingB 0.55s ease-in-out infinite alternate;
+}
+.chibi-svg.is-walking .chibi-arm-l {
+  animation: chibiSwingB 0.55s ease-in-out infinite alternate;
+}
+.chibi-svg.is-walking .chibi-arm-r {
+  animation: chibiSwingA 0.55s ease-in-out infinite alternate;
+}
+.chibi-svg.is-walking .chibi-body {
+  animation: chibiBob 0.275s ease-in-out infinite alternate;
+}
+
+@keyframes chibiSwingA {
+  from { transform: rotate(-18deg); }
+  to { transform: rotate(18deg); }
+}
+
+@keyframes chibiSwingB {
+  from { transform: rotate(18deg); }
+  to { transform: rotate(-18deg); }
+}
+
+@keyframes chibiBob {
+  from { transform: translateY(0); }
+  to { transform: translateY(-2px); }
+}
+
 /* Study Room Video */
 .video-grid {
   margin-top: 10px;
