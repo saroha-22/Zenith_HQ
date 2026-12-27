@@ -98,7 +98,53 @@ export default class CampusScene extends Phaser.Scene {
           rect.setFillStyle(0x473325);
           rect.setStrokeStyle(1, 0x78553a, 0.35);
         } else {
-          rect.setStrokeStyle(1, 0xffffff, 0.05);
+          const fg = this.add.graphics().setDepth(0);
+          const tx = x - 16;
+          const ty = y - 16;
+          if (tileType === 'library' || tileType === 'study_a' || tileType === 'study_b') {
+            // Wood planks (warm oak in Library, distinct shades in Study Room A & B)
+            const palette =
+              tileType === 'library'
+                ? [0x6e472d, 0x7a5033, 0x623f27]
+                : tileType === 'study_a'
+                  ? [0x295652, 0x2f615d, 0x234a46]
+                  : [0x4c3f6e, 0x55477b, 0x423661];
+            const plankH = 8;
+            for (let i = 0; i < 4; i++) {
+              const py = ty + i * plankH;
+              const shade = palette[(row + col + i) % palette.length];
+              fg.fillStyle(shade, 1);
+              fg.fillRect(tx, py, 32, plankH);
+              fg.lineStyle(1, 0x0f172a, 0.22);
+              fg.lineBetween(tx, py + plankH - 0.5, tx + 32, py + plankH - 0.5);
+              // Staggered vertical plank joint
+              const jointX = tx + ((i % 2 === 0 ? 10 : 22) + ((row * 7) % 5));
+              fg.lineBetween(jointX, py, jointX, py + plankH);
+            }
+          } else if (tileType === 'corridor' || tileType === 'entrance') {
+            // Alternating ceramic tiles
+            const isAlt = (row + col) % 2 === 0;
+            const tileFill =
+              tileType === 'corridor'
+                ? (isAlt ? 0x334155 : 0x2b3749)
+                : (isAlt ? 0x574c39 : 0x4a402f);
+            fg.fillStyle(tileFill, 1);
+            fg.fillRect(tx, ty, 32, 32);
+            fg.lineStyle(1, 0x0f172a, 0.25);
+            fg.strokeRect(tx, ty, 32, 32);
+            fg.lineStyle(1, 0xffffff, 0.05);
+            fg.lineBetween(tx + 2, ty + 2, tx + 29, ty + 2);
+          } else if (tileType === 'classroom') {
+            // Soft cool linoleum floor with fine grid & subtle speckles
+            fg.fillStyle(0x284366, 1);
+            fg.fillRect(tx, ty, 32, 32);
+            fg.lineStyle(1, 0x60a5fa, 0.09);
+            fg.strokeRect(tx + 1, ty + 1, 30, 30);
+            fg.fillStyle(0x93c5fd, 0.14);
+            fg.fillRect(tx + 6 + ((row * 5) % 8), ty + 8 + ((col * 3) % 6), 2, 2);
+            fg.fillRect(tx + 18 + ((col * 4) % 8), ty + 20 + ((row * 2) % 6), 2, 2);
+          }
+          rect.setStrokeStyle(0);
         }
       }
     }
