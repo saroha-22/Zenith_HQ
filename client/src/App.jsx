@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { io } from 'socket.io-client';
 import CampusCanvas from './components/CampusCanvas';
+import Dashboard from './components/Dashboard';
 import { STUDY_ROOMS } from './game/campusMap';
 import { supabase } from './utils/supabase';
 
@@ -61,6 +62,7 @@ export default function App() {
   const [avatar, setAvatar] = useState(savedAvatar);
   const [nameInput, setNameInput] = useState('');
   const [playerName, setPlayerName] = useState('');
+  const [screen, setScreen] = useState('entry'); // 'entry' | 'dashboard' | 'campus'
   const [error, setError] = useState('');
   const [socket, setSocket] = useState(null);
   const [players, setPlayers] = useState([]);
@@ -81,7 +83,7 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (!playerName) return;
+    if (screen !== 'campus' || !playerName) return;
 
     const s = io(SERVER_URL, { auth: avatar });
     setSocket(s);
@@ -101,7 +103,7 @@ export default function App() {
       setSocket(null);
       setPlayers([]);
     };
-  }, [playerName, avatar]);
+  }, [screen, playerName, avatar]);
 
   const handleRoomChange = useCallback((roomName) => {
     setCurrentRoom(roomName);
@@ -122,17 +124,28 @@ export default function App() {
       // not essential
     }
     setPlayerName(trimmed);
+    setScreen('dashboard');
     touched.current = true;
-    // Saved in the background, so the campus opens even if Supabase is down
+    // Saved in the background, so the dashboard opens even if Supabase is down
     saveProfile(trimmed, avatar).catch((err) => console.warn('Could not save profile:', err.message));
   };
 
+  const handleEnterCampus = () => {
+    setCurrentRoom('Entrance');
+    setScreen('campus');
+  };
+
+  const handleEditProfile = () => {
+    setError('');
+    setScreen('entry');
+  };
+
   const handleLeave = () => {
-    setPlayerName('');
+    setScreen('dashboard');
     setError('');
   };
 
-  if (!playerName) {
+  if (screen === 'entry' || !playerName) {
     return (
       <main className="entry-screen">
         <section className="entry-card">
@@ -176,11 +189,23 @@ export default function App() {
             </div>
             {error && <p className="entry-error">{error}</p>}
             <button className="entry-button" type="submit">
-              Enter Campus
+              Continue to Dashboard
             </button>
           </form>
         </section>
       </main>
+    );
+  }
+
+  if (screen === 'dashboard') {
+    return (
+      <Dashboard
+        playerName={playerName}
+        avatar={avatar}
+        serverUrl={SERVER_URL}
+        onEnterCampus={handleEnterCampus}
+        onEditProfile={handleEditProfile}
+      />
     );
   }
 

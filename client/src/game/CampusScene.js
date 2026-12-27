@@ -2,6 +2,8 @@ import Phaser from 'phaser';
 import {
   MAP_COLS,
   MAP_ROWS,
+  MAP_WIDTH,
+  MAP_HEIGHT,
   TILE_SIZE,
   ROOMS,
   SPAWN_POINT,
@@ -142,6 +144,12 @@ export default class CampusScene extends Phaser.Scene {
       .setDepth(11);
 
     this.physics.add.collider(this.player, this.walls);
+
+    // Smooth camera follow zoomed in slightly so panning is visible across campus
+    this.physics.world.setBounds(0, 0, MAP_WIDTH, MAP_HEIGHT);
+    this.cameras.main.setBounds(0, 0, MAP_WIDTH, MAP_HEIGHT);
+    this.cameras.main.setZoom(1.45);
+    this.cameras.main.startFollow(this.player, true, 0.1, 0.1);
   }
 
   setupControls() {
