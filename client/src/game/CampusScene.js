@@ -136,11 +136,11 @@ export default class CampusScene extends Phaser.Scene {
     this.playerLabel = this.add
       .text(SPAWN_POINT.x, SPAWN_POINT.y - 35, playerName, {
         fontFamily: 'Inter, Segoe UI, sans-serif',
-        fontSize: '11px',
+        fontSize: '12px',
         fontStyle: 'bold',
         color: '#ffffff',
-        backgroundColor: 'rgba(15, 23, 42, 0.85)',
-        padding: { x: 5, y: 2 },
+        stroke: '#0f172a',
+        strokeThickness: 3,
       })
       .setOrigin(0.5)
       .setDepth(11);
@@ -209,11 +209,11 @@ export default class CampusScene extends Phaser.Scene {
       const label = this.add
         .text(p.x, p.y - 35, p.name || 'Student', {
           fontFamily: 'Inter, Segoe UI, sans-serif',
-          fontSize: '11px',
+          fontSize: '12px',
           fontStyle: 'bold',
-          color: '#e2e8f0',
-          backgroundColor: 'rgba(15, 23, 42, 0.8)',
-          padding: { x: 5, y: 2 },
+          color: '#f8fafc',
+          stroke: '#0f172a',
+          strokeThickness: 3,
         })
         .setOrigin(0.5)
         .setDepth(9);
