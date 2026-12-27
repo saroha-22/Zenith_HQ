@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { io } from 'socket.io-client';
 import CampusCanvas from './components/CampusCanvas';
 import Dashboard from './components/Dashboard';
+import VoiceChatPanel from './components/VoiceChatPanel';
 import { STUDY_ROOMS } from './game/campusMap';
 import { supabase } from './utils/supabase';
 
@@ -271,6 +272,8 @@ export default function App() {
               {inStudyRoom ? `Joined: ${currentRoom}` : currentRoom}
             </div>
           </section>
+
+          <VoiceChatPanel socket={socket} players={players} />
 
           <section className="panel">
             <h2 className="panel-title">

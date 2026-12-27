@@ -166,6 +166,36 @@ io.on('connection', (socket) => {
       broadcastState();
     }
   });
+
+  // WebRTC signalling (direct peer-to-peer relay)
+  socket.on('webrtc-offer', ({ to, offer } = {}) => {
+    if (!to || !offer || !players.has(to)) return;
+    io.to(to).emit('webrtc-offer', { from: socket.id, offer });
+  });
+
+  socket.on('webrtc-answer', ({ to, answer } = {}) => {
+    if (!to || !answer || !players.has(to)) return;
+    io.to(to).emit('webrtc-answer', { from: socket.id, answer });
+  });
+
+  socket.on('webrtc-ice-candidate', ({ to, candidate } = {}) => {
+    if (!to || !candidate || !players.has(to)) return;
+    io.to(to).emit('webrtc-ice-candidate', { from: socket.id, candidate });
+  });
+
+  socket.on('media-status', ({ micEnabled, muted, camEnabled } = {}) => {
+    const player = players.get(socket.id);
+    if (!player) return;
+    if (typeof micEnabled === 'boolean') player.micEnabled = micEnabled;
+    if (typeof muted === 'boolean') player.muted = muted;
+    if (typeof camEnabled === 'boolean') player.camEnabled = camEnabled;
+    socket.broadcast.emit('peerMediaStatus', {
+      id: socket.id,
+      micEnabled: Boolean(player.micEnabled),
+      muted: Boolean(player.muted),
+      camEnabled: Boolean(player.camEnabled),
+    });
+  });
 });
 
 server.listen(PORT, () => {
