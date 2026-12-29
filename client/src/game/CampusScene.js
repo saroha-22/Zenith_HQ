@@ -590,8 +590,8 @@ export default class CampusScene extends Phaser.Scene {
       this.colliders.add(box);
     };
 
-    drawCubeStand(16 * TILE_SIZE + 22, 16 * TILE_SIZE + 14);
-    drawCubeStand(23 * TILE_SIZE - 22, 16 * TILE_SIZE + 14);
+    drawCubeStand(17 * TILE_SIZE + 22, 64 * TILE_SIZE + 14);
+    drawCubeStand(24 * TILE_SIZE - 22, 64 * TILE_SIZE + 14);
 
     // 6. Water cooler & green dustbin near Pods 1-3 (well clear of pod doors)
     const wcX = 27 * TILE_SIZE + 12;
