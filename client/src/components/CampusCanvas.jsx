@@ -3,8 +3,8 @@ import Phaser from 'phaser';
 import CampusScene from '../game/CampusScene';
 import TouchJoystick from './TouchJoystick';
 
-const VIEW_WIDTH = 800;
-const VIEW_HEIGHT = 576;
+const VIEW_WIDTH = 920;
+const VIEW_HEIGHT = 650;
 
 export default function CampusCanvas({ playerName, socket, onRoomChange }) {
   const containerRef = useRef(null);
