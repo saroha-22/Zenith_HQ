@@ -17,6 +17,8 @@ import { supabase } from './utils/supabase';
 
 const SERVER_URL = import.meta.env.VITE_SERVER_URL || 'http://localhost:3001';
 const STUDY_ROOM_NAMES = new Set(STUDY_ROOMS.map((r) => r.name));
+// Toggle to false and push to bring the live website back online
+const SITE_OFFLINE = true;
 
 function savedAvatar() {
   try {
@@ -208,6 +210,20 @@ export default function App() {
     setScreen('dashboard');
     setError('');
   };
+
+  if (SITE_OFFLINE) {
+    return (
+      <main className="entry-screen">
+        <section className="entry-card">
+          <span className="entry-badge">Maintenance</span>
+          <h1 className="entry-title">Zenith HQ is Offline</h1>
+          <p className="entry-subtitle">
+            The campus is currently closed. Please check back later when it is back online.
+          </p>
+        </section>
+      </main>
+    );
+  }
 
   if (screen === 'entry' || !playerName) {
     return (
