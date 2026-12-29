@@ -99,6 +99,28 @@ const STUDY_ROOMS = new Set(
     .filter((r) => r.side !== null && r.type === 'study')
     .map((r) => r.name),
 );
+const ATRIUM_BLOCK = (FLOOR2.blocks || []).find((b) => b.type === 'atrium');
+const BENCH_SEATS = new Map();
+if (ATRIUM_BLOCK) {
+  const [ax, ay, aw, ah] = ATRIUM_BLOCK.rect;
+  [0.125, 0.375, 0.625, 0.875].forEach((frac, i) => {
+    BENCH_SEATS.set(`bench_l_${i}`, {
+      id: `bench_l_${i}`,
+      x: Math.round(ax * TILE_SIZE - 17),
+      y: Math.round((ay + ah * frac) * TILE_SIZE),
+      facing: -1,
+    });
+  });
+  [0.375, 0.625].forEach((frac, i) => {
+    BENCH_SEATS.set(`bench_r_${i}`, {
+      id: `bench_r_${i}`,
+      x: Math.round((ax + aw) * TILE_SIZE + 17),
+      y: Math.round((ay + ah * frac) * TILE_SIZE),
+      facing: 1,
+    });
+  });
+}
+const occupiedSeats = new Map(); // seatId -> socketId
 const SPAWN_POINT = {
   x: Math.round((FLOOR2.spawn?.[0] ?? 13) * TILE_SIZE + TILE_SIZE / 2),
   y: Math.round((FLOOR2.spawn?.[1] ?? 95) * TILE_SIZE + TILE_SIZE / 2),
@@ -212,6 +234,8 @@ io.on('connection', (socket) => {
       face,
       characterId,
       room: SPAWN_POINT.room,
+      seatId: null,
+      sitFacing: 1,
     };
 
     players.set(socket.id, player);
@@ -229,6 +253,12 @@ io.on('connection', (socket) => {
 
     const nextRoom = typeof room === 'string' || room === null ? room : player.room;
     const prevRoom = player.room;
+    if (player.seatId) {
+      const seat = BENCH_SEATS.get(player.seatId);
+      if (!seat || Math.hypot(x - seat.x, y - seat.y) > 6) {
+        releaseSeat(player);
+      }
+    }
     const now = Date.now();
     const last = lastMoveAt.get(socket.id) || 0;
     if (nextRoom === prevRoom && now - last < MIN_MOVE_INTERVAL_MS) {
@@ -263,12 +293,64 @@ io.on('connection', (socket) => {
     }
   });
 
+  const releaseSeat = (player) => {
+    if (!player || !player.seatId) return false;
+    const prevSeatId = player.seatId;
+    if (occupiedSeats.get(prevSeatId) === player.id) {
+      occupiedSeats.delete(prevSeatId);
+    }
+    player.seatId = null;
+    io.to('campus').emit('playerStood', { id: player.id, seatId: prevSeatId });
+    return true;
+  };
+
+  socket.on('sit', ({ seatId } = {}) => {
+    const player = players.get(socket.id);
+    if (!player || typeof seatId !== 'string') return;
+    const seat = BENCH_SEATS.get(seatId);
+    if (!seat) return;
+
+    // One person per seat
+    const holder = occupiedSeats.get(seatId);
+    if (holder && holder !== socket.id) return;
+
+    // Must be reasonably close to the bench
+    if (Math.hypot(player.x - seat.x, player.y - seat.y) > 96) return;
+
+    if (player.seatId && player.seatId !== seatId) {
+      releaseSeat(player);
+    }
+
+    occupiedSeats.set(seatId, socket.id);
+    player.seatId = seatId;
+    player.sitFacing = seat.facing;
+    player.x = seat.x;
+    player.y = seat.y;
+
+    io.to('campus').emit('playerSat', {
+      id: socket.id,
+      seatId,
+      x: seat.x,
+      y: seat.y,
+      facing: seat.facing,
+    });
+    broadcastState();
+  });
+
+  socket.on('stand', () => {
+    const player = players.get(socket.id);
+    if (releaseSeat(player)) {
+      broadcastState();
+    }
+  });
+
   socket.on('disconnect', (reason) => {
     console.log(`Socket disconnected: ${socket.id} (${reason})`);
     lastMoveAt.delete(socket.id);
     lastChatAt.delete(socket.id);
     const player = players.get(socket.id);
     if (player) {
+      releaseSeat(player);
       const prevRoom = player.room;
       players.delete(socket.id);
       if (STUDY_ROOMS.has(prevRoom)) {

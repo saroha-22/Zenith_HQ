@@ -184,7 +184,20 @@ export function createCharacterSprite(scene, x, y, characterId, outfitColor, dep
     setPosition(nx, ny) {
       root.setPosition(nx, ny);
     },
-    update(isMoving, dirX, dtSeconds) {
+    update(isMoving, dirX, dtSeconds, sitting = false, sitFacing = 1) {
+      if (sitting) {
+        this.facingX = sitFacing < 0 ? -1 : 1;
+        rig.setScale(this.facingX, 1);
+        this.phase = 0;
+        // Proper sitting pose: bent legs forward, arms relaxed, lowered slightly onto slab
+        leftLeg.setRotation(-1.15);
+        rightLeg.setRotation(-0.98);
+        leftArm.setRotation(-0.22);
+        rightArm.setRotation(0.22);
+        rig.setY(4);
+        return;
+      }
+
       if (dirX < -0.1) this.facingX = -1;
       else if (dirX > 0.1) this.facingX = 1;
       rig.setScale(this.facingX, 1);

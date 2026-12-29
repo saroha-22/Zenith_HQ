@@ -51,6 +51,31 @@ export const ROOMS = layout.rooms.map((room, i) => {
 export const STUDY_ROOMS = ROOMS.filter((room) => room.isStudyRoom);
 export const STUDY_ROOM_NAMES = new Set(STUDY_ROOMS.map((room) => room.name));
 
+// Concrete slab benches around the atrium (one person per seat, facing away from atrium)
+const atrBlock = BLOCKS.find((b) => b.type === 'atrium');
+export const BENCHES = atrBlock
+  ? [
+      // Left (Gaming Room / Focus Pod) side — facing left (-1)
+      ...[0.125, 0.375, 0.625, 0.875].map((frac, i) => ({
+        id: `bench_l_${i}`,
+        x: atrBlock.x * TILE_SIZE - 17,
+        y: Math.round((atrBlock.y + atrBlock.h * frac) * TILE_SIZE),
+        w: 14,
+        h: 66,
+        facing: -1,
+      })),
+      // Right (Pods 1-3) side — facing right (1)
+      ...[0.375, 0.625].map((frac, i) => ({
+        id: `bench_r_${i}`,
+        x: (atrBlock.x + atrBlock.w) * TILE_SIZE + 17,
+        y: Math.round((atrBlock.y + atrBlock.h * frac) * TILE_SIZE),
+        w: 14,
+        h: 66,
+        facing: 1,
+      })),
+    ]
+  : [];
+
 export const DOORS = ROOMS.filter((room) => room.door && !room.isClosed).map((room) => {
   const [dx, dy, dw, dh] = room.door;
   return {

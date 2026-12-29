@@ -9,6 +9,7 @@ import {
   ROOMS,
   BLOCKS,
   DOORS,
+  BENCHES,
   SPAWN_POINT,
   buildMapGrid,
   getRoomAtPosition,
@@ -669,29 +670,21 @@ export default class CampusScene extends Phaser.Scene {
     g.lineStyle(1, 0x3b82f6, 0.55);
     g.lineBetween(cntX + cntW / 2, cntY + 11, cntX + cntW / 2, cntY + cntH - 2);
 
-    // 11. Built-in granite benches between columns on Gaming Room side of atrium
-    const atrBlock = BLOCKS.find((b) => b.type === 'atrium');
-    if (atrBlock) {
-      const ax = atrBlock.x * TILE_SIZE;
-      const ay = atrBlock.y * TILE_SIZE;
-      const ah = atrBlock.h * TILE_SIZE;
-      const benchXs = ax - 24;
-      const benchH = 66;
-      const benchW = 14;
-      for (const frac of [0.125, 0.375, 0.625, 0.875]) {
-        const by = ay + ah * frac - benchH / 2;
-        g.fillStyle(0x0f172a, 0.25);
-        g.fillRect(benchXs + 1, by + 2, benchW, benchH);
-        g.fillStyle(0x64748b, 1);
-        g.fillRect(benchXs, by, benchW, benchH);
-        g.fillStyle(0x94a3b8, 1);
-        g.fillRect(benchXs + 2, by + 2, benchW - 4, benchH - 4);
-        g.lineStyle(1, 0x334155, 0.6);
-        g.strokeRect(benchXs, by, benchW, benchH);
-        g.fillStyle(0x475569, 0.45);
-        g.fillRect(benchXs + 4, by + 14, 2, 2);
-        g.fillRect(benchXs + 8, by + 44, 2, 2);
-      }
+    // 11. Built-in concrete slab benches around the atrium (both sides, clear of doors & paths)
+    for (const bench of BENCHES) {
+      const bx = bench.x - bench.w / 2;
+      const by = bench.y - bench.h / 2;
+      g.fillStyle(0x0f172a, 0.25);
+      g.fillRect(bx + 1, by + 2, bench.w, bench.h);
+      g.fillStyle(0x64748b, 1);
+      g.fillRect(bx, by, bench.w, bench.h);
+      g.fillStyle(0x94a3b8, 1);
+      g.fillRect(bx + 2, by + 2, bench.w - 4, bench.h - 4);
+      g.lineStyle(1, 0x334155, 0.6);
+      g.strokeRect(bx, by, bench.w, bench.h);
+      g.fillStyle(0x475569, 0.45);
+      g.fillRect(bx + 4, by + 14, 2, 2);
+      g.fillRect(bx + 8, by + 44, 2, 2);
     }
 
     // 12. Top passage: green dustbin by glass wall, small blue pennants, "New Ideas Are Born Here" on Lounge glass
@@ -1236,6 +1229,76 @@ export default class CampusScene extends Phaser.Scene {
 
     this.chatFocused = false;
     this.joystickVec = { x: 0, y: 0 };
+    this.localSeatId = null;
+    this.localSitFacing = 1;
+    this.lastSitPromptKey = '';
+    this.occupiedSeats = new Map(); // seatId -> socketId
+
+    const emitSitPrompt = (canSit, isSitting, seatId) => {
+      const key = `${canSit ? 1 : 0}:${isSitting ? 1 : 0}:${seatId || ''}`;
+      if (key === this.lastSitPromptKey) return;
+      this.lastSitPromptKey = key;
+      window.dispatchEvent(
+        new CustomEvent('zenith:sit-prompt', {
+          detail: { canSit, isSitting, seatId: seatId || null },
+        }),
+      );
+    };
+    this.emitSitPrompt = emitSitPrompt;
+
+    this.findNearestFreeBench = () => {
+      if (!this.player) return null;
+      let best = null;
+      let bestDist = 56;
+      for (const b of BENCHES) {
+        const holder = this.occupiedSeats.get(b.id);
+        if (holder && holder !== this.registry.get('socket')?.id) continue;
+        const d = Math.hypot(this.player.x - b.x, this.player.y - b.y);
+        if (d < bestDist) {
+          bestDist = d;
+          best = b;
+        }
+      }
+      return best;
+    };
+
+    this.tryStand = () => {
+      if (!this.localSeatId) return;
+      const seat = BENCHES.find((b) => b.id === this.localSeatId);
+      const oldSeatId = this.localSeatId;
+      this.localSeatId = null;
+      this.occupiedSeats.delete(oldSeatId);
+      if (seat && this.player) {
+        // Step off the slab slightly away from the atrium
+        this.player.setPosition(seat.x + seat.facing * 20, seat.y);
+      }
+      const sock = this.registry.get('socket');
+      if (sock?.connected) sock.emit('stand');
+      emitSitPrompt(true, false, seat?.id || null);
+    };
+
+    this.tryToggleSit = () => {
+      if (this.chatFocused) return;
+      if (this.localSeatId) {
+        this.tryStand();
+        return;
+      }
+      const bench = this.findNearestFreeBench();
+      if (!bench || !this.player) return;
+      const sock = this.registry.get('socket');
+      if (!sock?.connected) return;
+      this.localSeatId = bench.id;
+      this.localSitFacing = bench.facing;
+      this.player.setPosition(bench.x, bench.y);
+      this.player.body.setVelocity(0, 0);
+      sock.emit('sit', { seatId: bench.id });
+      emitSitPrompt(false, true, bench.id);
+    };
+
+    this.sitKey = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.E);
+    const handleSitToggleEvent = () => this.tryToggleSit();
+    window.addEventListener('zenith:sit-toggle', handleSitToggleEvent);
+
     const handleChatFocus = (event) => {
       const focused = Boolean(event?.detail);
       this.chatFocused = focused;
@@ -1271,6 +1334,12 @@ export default class CampusScene extends Phaser.Scene {
     this.events.once('shutdown', () => {
       window.removeEventListener('zenith:chat-focus', handleChatFocus);
       window.removeEventListener('zenith:joystick', handleJoystick);
+      window.removeEventListener('zenith:sit-toggle', handleSitToggleEvent);
+      window.dispatchEvent(
+        new CustomEvent('zenith:sit-prompt', {
+          detail: { canSit: false, isSitting: false, seatId: null },
+        }),
+      );
       this.input.keyboard.enabled = true;
     });
   }
@@ -1308,14 +1377,22 @@ export default class CampusScene extends Phaser.Scene {
         label,
         x: p.x,
         y: p.y,
-        dirX: 1,
+        dirX: p.sitFacing || 1,
+        seatId: p.seatId || null,
+        sitFacing: p.sitFacing || 1,
         lastMoveTime: 0,
       });
+      if (p.seatId) {
+        this.occupiedSeats.set(p.seatId, p.id);
+      }
     };
 
     const removeRemotePlayer = (id) => {
       const remote = this.remotePlayers.get(id);
       if (!remote) return;
+      if (remote.seatId && this.occupiedSeats.get(remote.seatId) === id) {
+        this.occupiedSeats.delete(remote.seatId);
+      }
       remote.char.destroy();
       remote.label.destroy();
       this.remotePlayers.delete(id);
@@ -1349,16 +1426,52 @@ export default class CampusScene extends Phaser.Scene {
 
     const handlePlayerLeft = (id) => removeRemotePlayer(id);
 
+    const handlePlayerSat = ({ id, seatId, x, y, facing }) => {
+      if (seatId) this.occupiedSeats.set(seatId, id);
+      if (id === socket.id) {
+        this.localSeatId = seatId;
+        this.localSitFacing = facing || 1;
+        this.player?.setPosition(x, y);
+        return;
+      }
+      const remote = this.remotePlayers.get(id);
+      if (!remote) return;
+      remote.seatId = seatId;
+      remote.sitFacing = facing || 1;
+      remote.x = x;
+      remote.y = y;
+      remote.char.setPosition(x, y);
+      remote.label.setPosition(x, y - 31);
+    };
+
+    const handlePlayerStood = ({ id, seatId }) => {
+      if (seatId && this.occupiedSeats.get(seatId) === id) {
+        this.occupiedSeats.delete(seatId);
+      }
+      if (id === socket.id) {
+        this.localSeatId = null;
+        return;
+      }
+      const remote = this.remotePlayers.get(id);
+      if (!remote) return;
+      remote.seatId = null;
+      remote.label.setPosition(remote.x, remote.y - 35);
+    };
+
     socket.on('currentPlayers', handleCurrentPlayers);
     socket.on('playerJoined', handlePlayerJoined);
     socket.on('playerMoved', handlePlayerMoved);
     socket.on('playerLeft', handlePlayerLeft);
+    socket.on('playerSat', handlePlayerSat);
+    socket.on('playerStood', handlePlayerStood);
 
     this.events.once('shutdown', () => {
       socket.off('currentPlayers', handleCurrentPlayers);
       socket.off('playerJoined', handlePlayerJoined);
       socket.off('playerMoved', handlePlayerMoved);
       socket.off('playerLeft', handlePlayerLeft);
+      socket.off('playerSat', handlePlayerSat);
+      socket.off('playerStood', handlePlayerStood);
       for (const id of this.remotePlayers.keys()) {
         removeRemotePlayer(id);
       }
@@ -1370,8 +1483,8 @@ export default class CampusScene extends Phaser.Scene {
     const dt = Math.min(0.05, (delta || 16) / 1000);
 
     for (const remote of this.remotePlayers.values()) {
-      const remoteMoving = time - remote.lastMoveTime < 160;
-      remote.char.update(remoteMoving, remote.dirX, dt);
+      const remoteMoving = !remote.seatId && time - remote.lastMoveTime < 160;
+      remote.char.update(remoteMoving, remote.dirX, dt, Boolean(remote.seatId), remote.sitFacing);
     }
 
     this.updateDoors(dt);
@@ -1379,8 +1492,12 @@ export default class CampusScene extends Phaser.Scene {
 
     if (this.chatFocused) {
       this.player.body.setVelocity(0, 0);
-      this.playerChar?.update(false, 0, dt);
+      this.playerChar?.update(false, 0, dt, Boolean(this.localSeatId), this.localSitFacing);
       return;
+    }
+
+    if (this.sitKey && Phaser.Input.Keyboard.JustDown(this.sitKey)) {
+      this.tryToggleSit();
     }
 
     let vx = 0;
@@ -1397,16 +1514,33 @@ export default class CampusScene extends Phaser.Scene {
     }
 
     const isMoving = Math.abs(vx) > 0.05 || Math.abs(vy) > 0.05;
+
+    if (this.localSeatId && isMoving) {
+      this.tryStand();
+    }
+
     const mag = Math.hypot(vx, vy);
     if (mag > 1) {
       vx /= mag;
       vy /= mag;
     }
 
+    if (this.localSeatId) {
+      this.player.body.setVelocity(0, 0);
+      this.playerChar?.setPosition(this.player.x, this.player.y);
+      this.playerChar?.update(false, 0, dt, true, this.localSitFacing);
+      this.playerLabel.setPosition(this.player.x, this.player.y - 31);
+      this.emitSitPrompt?.(false, true, this.localSeatId);
+      return;
+    }
+
     this.player.body.setVelocity(vx * PLAYER_SPEED, vy * PLAYER_SPEED);
     this.playerChar?.setPosition(this.player.x, this.player.y);
-    this.playerChar?.update(isMoving, vx, dt);
+    this.playerChar?.update(isMoving, vx, dt, false, 1);
     this.playerLabel.setPosition(this.player.x, this.player.y - 35);
+
+    const nearBench = this.findNearestFreeBench?.();
+    this.emitSitPrompt?.(Boolean(nearBench), false, nearBench?.id || null);
 
     const detectedRoom = getRoomAtPosition(this.player.x, this.player.y);
     const roomName = detectedRoom ? detectedRoom.name : 'Corridor';
