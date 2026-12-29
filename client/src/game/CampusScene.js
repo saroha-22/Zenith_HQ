@@ -110,6 +110,7 @@ export default class CampusScene extends Phaser.Scene {
 
     this.drawMap(grid);
     this.drawBlocks();
+    this.drawLandmarks();
     this.drawDoors();
     this.drawLabels();
     this.createLocalPlayer();
@@ -297,6 +298,14 @@ export default class CampusScene extends Phaser.Scene {
         this.drawAtrium(block);
         continue;
       }
+      if (block.type === 'lift') {
+        this.drawLiftBlock(block);
+        continue;
+      }
+      if (block.type === 'stairs') {
+        this.drawStairsBlock(block);
+        continue;
+      }
 
       const cx = (block.x + block.w / 2) * TILE_SIZE;
       const cy = (block.y + block.h / 2) * TILE_SIZE;
@@ -321,6 +330,241 @@ export default class CampusScene extends Phaser.Scene {
           .setDepth(2);
       }
     }
+  }
+
+  drawLiftBlock(block) {
+    const lx = block.x * TILE_SIZE;
+    const ly = block.y * TILE_SIZE;
+    const lw = block.w * TILE_SIZE;
+    const lh = block.h * TILE_SIZE;
+    const g = this.add.graphics().setDepth(2);
+
+    // Dark grey ribbed panelling around the lift block
+    g.fillStyle(0x374151, 1);
+    g.fillRect(lx, ly, lw, lh);
+    g.fillStyle(0x1f2937, 0.75);
+    for (let rx = 4; rx < lw; rx += 7) {
+      g.fillRect(lx + rx, ly + 2, 2, lh - 4);
+    }
+
+    // Speckled grey stone frame
+    const fx = lx + 10;
+    const fy = ly + 8;
+    const fw = lw - 20;
+    const fh = lh - 16;
+    g.fillStyle(0x94a3b8, 1);
+    g.fillRect(fx, fy, fw, fh);
+    for (let i = 0; i < 12; i++) {
+      g.fillStyle(i % 2 === 0 ? 0x475569 : 0xe2e8f0, 0.4);
+      g.fillRect(fx + 4 + ((i * 19) % (fw - 8)), fy + 4 + ((i * 13) % (fh - 8)), 2, 2);
+    }
+
+    // Brushed steel double doors
+    const dx = fx + 6;
+    const dy = fy + 6;
+    const dw = fw - 12;
+    const dh = fh - 12;
+    const midX = dx + dw / 2;
+    g.fillStyle(0xcbd5e1, 1);
+    g.fillRect(dx, dy, dw, dh);
+    g.fillStyle(0xe2e8f0, 0.6);
+    g.fillRect(dx + 2, dy + 2, dw / 2 - 4, dh - 4);
+    g.fillStyle(0x94a3b8, 0.35);
+    g.fillRect(midX + 2, dy + 2, dw / 2 - 4, dh - 4);
+    // Center seam
+    g.lineStyle(2, 0x334155, 0.9);
+    g.lineBetween(midX, dy, midX, dy + dh);
+    g.lineStyle(1, 0x475569, 0.7);
+    g.strokeRect(dx, dy, dw, dh);
+
+    // Small call button beside the door
+    g.fillStyle(0x1e293b, 1);
+    g.fillRoundedRect(lx + lw - 9, ly + lh / 2 - 5, 5, 10, 1);
+    g.fillStyle(0xfbbf24, 0.95);
+    g.fillCircle(lx + lw - 6.5, ly + lh / 2 - 1.5, 1.2);
+    g.fillStyle(0x38bdf8, 0.95);
+    g.fillCircle(lx + lw - 6.5, ly + lh / 2 + 2, 1.2);
+
+    this.add
+      .text(lx + lw / 2, ly + lh / 2, 'LIFT', {
+        fontFamily: 'Inter, Segoe UI, sans-serif',
+        fontSize: '9px',
+        fontStyle: 'bold',
+        color: '#f8fafc',
+        stroke: '#0f172a',
+        strokeThickness: 2.5,
+      })
+      .setOrigin(0.5)
+      .setDepth(3);
+  }
+
+  drawStairsBlock(block) {
+    const sx = block.x * TILE_SIZE;
+    const sy = block.y * TILE_SIZE;
+    const sw = block.w * TILE_SIZE;
+    const sh = block.h * TILE_SIZE;
+    const g = this.add.graphics().setDepth(2);
+
+    // Outer frame
+    g.fillStyle(0x111827, 1);
+    g.fillRect(sx, sy, sw, sh);
+
+    // Black steps with grey edges
+    const stepH = 12;
+    for (let y = sy + 2; y < sy + sh - 4; y += stepH) {
+      g.fillStyle(0x1f2937, 1);
+      g.fillRect(sx + 2, y, sw - 4, stepH - 2);
+      g.fillStyle(0x9ca3af, 0.85);
+      g.fillRect(sx + 2, y, sw - 4, 2);
+    }
+
+    // Black handrail along center (or side on narrow stairs)
+    const railX = sw >= 48 ? sx + sw / 2 : sx + 5;
+    g.lineStyle(3, 0x030712, 0.95);
+    g.lineBetween(railX, sy + 4, railX, sy + sh - 4);
+    g.lineStyle(1, 0x6b7280, 0.55);
+    g.lineBetween(railX - 1, sy + 4, railX - 1, sy + sh - 4);
+
+    g.lineStyle(1.5, 0x475569, 0.85);
+    g.strokeRect(sx + 0.5, sy + 0.5, sw - 1, sh - 1);
+  }
+
+  drawLandmarks() {
+    const g = this.add.graphics().setDepth(2);
+
+    // 1. Floor between the two top lifts: light grey granite + black diamond lattice + thin black top border
+    const betX = 19 * TILE_SIZE;
+    const betY = 23 * TILE_SIZE;
+    const betW = 2 * TILE_SIZE;
+    const betH = 2 * TILE_SIZE;
+    g.fillStyle(0xb0b8c1, 1);
+    g.fillRect(betX, betY, betW, betH);
+    g.lineStyle(1.4, 0x0f172a, 0.72);
+    for (let r = 0; r < 2; r++) {
+      for (let c = 0; c < 2; c++) {
+        const tx = betX + c * TILE_SIZE;
+        const ty = betY + r * TILE_SIZE;
+        g.lineBetween(tx + 16, ty, tx + 32, ty + 16);
+        g.lineBetween(tx + 32, ty + 16, tx + 16, ty + 32);
+        g.lineBetween(tx + 16, ty + 32, tx, ty + 16);
+        g.lineBetween(tx, ty + 16, tx + 16, ty);
+      }
+    }
+    // Thin black border where the top passage starts (row 17, y = 544)
+    g.lineStyle(2.5, 0x0f172a, 0.9);
+    g.lineBetween(16 * TILE_SIZE, 17 * TILE_SIZE + 1, 23 * TILE_SIZE, 17 * TILE_SIZE + 1);
+
+    // 2. Red double doors with narrow black windows (scenery only)
+    const drawRedDoubleDoor = (cx, cy, vertical = false) => {
+      const dw = vertical ? 12 : 44;
+      const dh = vertical ? 44 : 12;
+      g.fillStyle(0x991b1b, 1);
+      g.fillRect(cx - dw / 2, cy - dh / 2, dw, dh);
+      g.lineStyle(1.5, 0x450a0a, 1);
+      g.strokeRect(cx - dw / 2, cy - dh / 2, dw, dh);
+      if (vertical) {
+        g.lineBetween(cx - dw / 2, cy, cx + dw / 2, cy);
+        g.fillStyle(0x0f172a, 0.9);
+        g.fillRect(cx - 2, cy - 14, 4, 9);
+        g.fillRect(cx - 2, cy + 5, 4, 9);
+      } else {
+        g.lineBetween(cx, cy - dh / 2, cx, cy + dh / 2);
+        g.fillStyle(0x0f172a, 0.9);
+        g.fillRect(cx - 14, cy - 2, 9, 4);
+        g.fillRect(cx + 5, cy - 2, 9, 4);
+      }
+    };
+    // Beside the bottom lift
+    drawRedDoubleDoor(7 * TILE_SIZE + 8, 95 * TILE_SIZE, true);
+    // Beside the left lift near Gaming Room
+    drawRedDoubleDoor(15 * TILE_SIZE + 22, 24 * TILE_SIZE, true);
+
+    // 3. White louvred cupboard doors near the lift area (tucked on back wall)
+    const cupX = 19 * TILE_SIZE + 6;
+    const cupY = 21 * TILE_SIZE + 8;
+    const cupW = 52;
+    const cupH = 16;
+    g.fillStyle(0xf8fafc, 1);
+    g.fillRect(cupX, cupY, cupW, cupH);
+    g.lineStyle(1.2, 0x94a3b8, 1);
+    g.strokeRect(cupX, cupY, cupW, cupH);
+    g.lineBetween(cupX + cupW / 2, cupY, cupX + cupW / 2, cupY + cupH);
+    for (let ly = cupY + 4; ly < cupY + cupH - 2; ly += 3) {
+      g.lineStyle(1, 0xcbd5e1, 0.9);
+      g.lineBetween(cupX + 4, ly, cupX + cupW / 2 - 4, ly);
+      g.lineBetween(cupX + cupW / 2 + 4, ly, cupX + cupW - 4, ly);
+    }
+
+    // 4. Top end of top passage: navy & white checkered backdrop + "Zenith Premier League"
+    const bdX = 16 * TILE_SIZE + 16;
+    const bdY = 6;
+    const bdW = 7 * TILE_SIZE - 32;
+    const bdH = 34;
+    const sq = 16;
+    for (let r = 0; r < 2; r++) {
+      for (let c = 0; c < Math.ceil(bdW / sq); c++) {
+        const w = Math.min(sq, bdW - c * sq);
+        const h = Math.min(sq, bdH - r * sq);
+        g.fillStyle((r + c) % 2 === 0 ? 0x1e3a8a : 0xf8fafc, 1);
+        g.fillRect(bdX + c * sq, bdY + r * sq, w, h);
+      }
+    }
+    g.lineStyle(2, 0x0f172a, 0.85);
+    g.strokeRect(bdX, bdY, bdW, bdH);
+    this.add
+      .text(bdX + bdW / 2, bdY + bdH / 2, 'Zenith Premier League', {
+        fontFamily: 'Inter, Segoe UI, sans-serif',
+        fontSize: '12px',
+        fontStyle: 'bold',
+        color: '#f8fafc',
+        backgroundColor: 'rgba(15, 23, 42, 0.82)',
+        padding: { x: 8, y: 2 },
+      })
+      .setOrigin(0.5)
+      .setDepth(3);
+
+    // 5. Two purple display stands at top of walkway between labs & classrooms (clear of doors)
+    const drawStand = (sx, sy) => {
+      g.fillStyle(0x0f172a, 0.28);
+      g.fillRoundedRect(sx - 10, sy - 6, 22, 16, 2);
+      g.fillStyle(0x7c3aed, 1);
+      g.fillRoundedRect(sx - 11, sy - 8, 22, 14, 2);
+      g.lineStyle(1.5, 0x4c1d95, 1);
+      g.strokeRoundedRect(sx - 11, sy - 8, 22, 14, 2);
+      g.fillStyle(0xc4b5fd, 0.85);
+      g.fillRect(sx - 7, sy - 4, 14, 6);
+    };
+    drawStand(17 * TILE_SIZE + 8, 2 * TILE_SIZE + 20);
+    drawStand(21 * TILE_SIZE + 24, 2 * TILE_SIZE + 20);
+
+    // 6. Water cooler & green dustbin near Pods 1-3 (well clear of pod doors)
+    const wcX = 27 * TILE_SIZE + 12;
+    const wcY = 26 * TILE_SIZE + 14;
+    g.fillStyle(0xe2e8f0, 1);
+    g.fillRoundedRect(wcX - 8, wcY - 8, 16, 16, 3);
+    g.fillStyle(0x38bdf8, 0.85);
+    g.fillCircle(wcX, wcY, 5);
+    g.lineStyle(1, 0x475569, 0.9);
+    g.strokeRoundedRect(wcX - 8, wcY - 8, 16, 16, 3);
+    // Green dustbin
+    const binX = wcX;
+    const binY = wcY + 20;
+    g.fillStyle(0x16a34a, 1);
+    g.fillCircle(binX, binY, 6.5);
+    g.lineStyle(1.5, 0x14532d, 1);
+    g.strokeCircle(binX, binY, 6.5);
+    g.fillStyle(0x052e16, 0.8);
+    g.fillRect(binX - 3, binY - 1, 6, 2);
+
+    // 7. Small wooden ledge between Pod 2 & Pod 3 doors near Stairs 2
+    const ledgeX = 27 * TILE_SIZE + 22;
+    const ledgeY = 36 * TILE_SIZE + 4;
+    g.fillStyle(0x0f172a, 0.25);
+    g.fillRect(ledgeX + 1, ledgeY + 2, 10, 44);
+    g.fillStyle(0x92400e, 1);
+    g.fillRect(ledgeX, ledgeY, 10, 44);
+    g.lineStyle(1.2, 0x451a03, 1);
+    g.strokeRect(ledgeX, ledgeY, 10, 44);
   }
 
   drawAtrium(block) {
