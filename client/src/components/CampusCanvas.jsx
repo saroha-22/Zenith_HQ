@@ -38,17 +38,21 @@ export default function CampusCanvas({ playerName, socket, onRoomChange }) {
   useEffect(() => {
     if (!containerRef.current || !socket) return;
 
+    const el = containerRef.current;
+    const initW = Math.max(320, Math.round(el.clientWidth || VIEW_WIDTH));
+    const initH = Math.max(240, Math.round(el.clientHeight || VIEW_HEIGHT));
+
     const config = {
       type: Phaser.AUTO,
-      width: VIEW_WIDTH,
-      height: VIEW_HEIGHT,
-      parent: containerRef.current,
+      width: initW,
+      height: initH,
+      parent: el,
       backgroundColor: '#0f172a',
       scale: {
-        mode: Phaser.Scale.FIT,
-        autoCenter: Phaser.Scale.CENTER_BOTH,
-        width: VIEW_WIDTH,
-        height: VIEW_HEIGHT,
+        mode: Phaser.Scale.RESIZE,
+        autoCenter: Phaser.Scale.NO_CENTER,
+        width: initW,
+        height: initH,
       },
       physics: {
         default: 'arcade',
@@ -66,12 +70,18 @@ export default function CampusCanvas({ playerName, socket, onRoomChange }) {
     game.registry.set('onRoomChange', onRoomChange);
 
     const handleResize = () => {
-      game.scale.refresh();
+      if (!el) return;
+      const w = Math.max(320, Math.round(el.clientWidth));
+      const h = Math.max(240, Math.round(el.clientHeight));
+      game.scale.resize(w, h);
     };
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(handleResize) : null;
+    ro?.observe(el);
     window.addEventListener('resize', handleResize);
     window.addEventListener('orientationchange', handleResize);
 
     return () => {
+      ro?.disconnect();
       window.removeEventListener('resize', handleResize);
       window.removeEventListener('orientationchange', handleResize);
       game.destroy(true);

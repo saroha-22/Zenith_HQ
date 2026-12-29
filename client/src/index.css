@@ -190,20 +190,23 @@ body {
 .campus-main {
   flex: 1;
   display: flex;
-  align-items: flex-start;
+  align-items: stretch;
   justify-content: center;
-  gap: 16px;
-  padding: 14px 16px;
-  flex-wrap: wrap;
+  gap: 14px;
+  padding: 12px 14px;
+  flex-wrap: nowrap;
+  min-height: 0;
 }
 
 .campus-stage {
-  flex: 1 1 640px;
-  max-width: 944px;
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
   background: #1e293b;
   border: 1px solid rgba(148, 163, 184, 0.2);
   border-radius: 12px;
-  padding: 10px;
+  padding: 8px;
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
 }
 
@@ -230,9 +233,12 @@ body {
 /* Sidebar */
 .campus-sidebar {
   width: 280px;
+  flex-shrink: 0;
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 12px;
+  max-height: calc(100dvh - 82px);
+  overflow-y: auto;
 }
 
 .panel {
@@ -290,8 +296,6 @@ body {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 6px;
-  max-height: 290px;
-  overflow-y: auto;
 }
 
 .user-item {
@@ -954,11 +958,20 @@ body {
 }
 
 /* Responsive Phaser Canvas Wrapper & Touch Joystick */
+.campus-stage-inner {
+  position: relative;
+  flex: 1;
+  min-height: calc(100dvh - 122px);
+  display: flex;
+}
+
 .campus-canvas-wrap {
   position: relative;
   width: 100%;
-  max-width: 920px;
-  margin: 0 auto;
+  flex: 1;
+  min-height: calc(100dvh - 122px);
+  overflow: hidden;
+  border-radius: 8px;
 }
 
 #phaser-campus {
@@ -1080,6 +1093,7 @@ body {
   .campus-main {
     flex-direction: column;
     align-items: stretch;
+    flex-wrap: nowrap;
     padding: 8px;
     gap: 10px;
   }
@@ -1088,6 +1102,10 @@ body {
     width: 100%;
     padding: 6px;
     border-radius: 10px;
+  }
+
+  .campus-stage-inner {
+    min-height: 0;
   }
 
   .campus-canvas-wrap {
