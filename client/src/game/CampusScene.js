@@ -523,19 +523,75 @@ export default class CampusScene extends Phaser.Scene {
       .setOrigin(0.5)
       .setDepth(3);
 
-    // 5. Two purple display stands at top of walkway between labs & classrooms (clear of doors)
-    const drawStand = (sx, sy) => {
-      g.fillStyle(0x0f172a, 0.28);
-      g.fillRoundedRect(sx - 10, sy - 6, 22, 16, 2);
+    // 5. Two stacked 3-cube purple display stands at the atrium end of the walkway
+    // between the labs and classrooms (wide open gap in the center for easy walking)
+    const drawCubeStand = (cx, baseY) => {
+      const w = 36;
+      const topH = 22;
+      const faceH = 12;
+
+      // Ground shadow under bottom cube
+      g.fillStyle(0x0f172a, 0.3);
+      g.fillRoundedRect(cx - w / 2 + 2, baseY - 2, w, 10, 2);
+
+      // Helper for one slightly-raised top-down cube level
+      const drawCube = (yTop, topColor, frontColor, sideColor) => {
+        g.fillStyle(frontColor, 1);
+        g.fillRect(cx - w / 2, yTop + topH, w, faceH);
+        g.fillStyle(sideColor, 0.55);
+        g.fillRect(cx + w / 2 - 6, yTop + topH, 6, faceH);
+        g.fillStyle(topColor, 1);
+        g.fillRect(cx - w / 2, yTop, w, topH);
+        g.lineStyle(1, 0x2e1065, 0.75);
+        g.strokeRect(cx - w / 2, yTop, w, topH);
+        g.strokeRect(cx - w / 2, yTop + topH, w, faceH);
+      };
+
+      // Bottom cube (white panel + simple chip/circuit icon)
+      const y3 = baseY - (topH + faceH);
+      drawCube(y3, 0x6d28d9, 0x4c1d95, 0x3b0764);
+      g.fillStyle(0xf8fafc, 1);
+      g.fillRect(cx - 12, y3 + topH + 2, 24, faceH - 4);
+      g.fillStyle(0x5b21b6, 1);
+      g.fillRect(cx - 3, y3 + topH + 3.5, 6, 5);
+      g.lineStyle(1, 0x7c3aed, 1);
+      g.lineBetween(cx - 7, y3 + topH + 6, cx + 7, y3 + topH + 6);
+
+      // Middle cube (white panel + simple node/star icon)
+      const y2 = y3 - (faceH + 4);
+      drawCube(y2, 0x7c3aed, 0x5b21b6, 0x4c1d95);
+      g.fillStyle(0xf8fafc, 1);
+      g.fillRect(cx - 12, y2 + topH + 2, 24, faceH - 4);
+      g.lineStyle(1, 0x6d28d9, 0.9);
+      g.lineBetween(cx - 5, y2 + topH + 6, cx, y2 + topH + 3.5);
+      g.lineBetween(cx, y2 + topH + 3.5, cx + 5, y2 + topH + 6);
       g.fillStyle(0x7c3aed, 1);
-      g.fillRoundedRect(sx - 11, sy - 8, 22, 14, 2);
-      g.lineStyle(1.5, 0x4c1d95, 1);
-      g.strokeRoundedRect(sx - 11, sy - 8, 22, 14, 2);
-      g.fillStyle(0xc4b5fd, 0.85);
-      g.fillRect(sx - 7, sy - 4, 14, 6);
+      g.fillCircle(cx - 5, y2 + topH + 6, 1.4);
+      g.fillCircle(cx, y2 + topH + 3.5, 1.4);
+      g.fillCircle(cx + 5, y2 + topH + 6, 1.4);
+
+      // Top cube ("Zenith School of AI")
+      const y1 = y2 - (faceH + 4);
+      drawCube(y1, 0x8b5cf6, 0x6d28d9, 0x5b21b6);
+      this.add
+        .text(cx, y1 + topH / 2, 'Zenith\nSchool of AI', {
+          fontFamily: 'Inter, Segoe UI, sans-serif',
+          fontSize: '7px',
+          fontStyle: 'bold',
+          color: '#ffffff',
+          align: 'center',
+          lineSpacing: 1,
+        })
+        .setOrigin(0.5)
+        .setDepth(4);
+
+      // Solid collider box on the bottom footprint only (leaves wide center path clear)
+      const box = this.add.rectangle(cx, baseY - 12, w, 24, 0x000000, 0);
+      this.colliders.add(box);
     };
-    drawStand(17 * TILE_SIZE + 8, 2 * TILE_SIZE + 20);
-    drawStand(21 * TILE_SIZE + 24, 2 * TILE_SIZE + 20);
+
+    drawCubeStand(16 * TILE_SIZE + 22, 16 * TILE_SIZE + 14);
+    drawCubeStand(23 * TILE_SIZE - 22, 16 * TILE_SIZE + 14);
 
     // 6. Water cooler & green dustbin near Pods 1-3 (well clear of pod doors)
     const wcX = 27 * TILE_SIZE + 12;
