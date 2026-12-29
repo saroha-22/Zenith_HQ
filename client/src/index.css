@@ -1172,14 +1172,12 @@ body {
 /* Floating Mic Button on Game Screen (bottom-right, glows green with voice pressure) */
 .campus-stage-inner {
   position: relative;
-  overflow: hidden;
-  border-radius: 8px;
 }
 
 .mic-overlay {
   position: absolute;
-  right: 12px;
-  bottom: 12px;
+  right: 14px;
+  bottom: 14px;
   z-index: 16;
   display: flex;
   flex-direction: column;
