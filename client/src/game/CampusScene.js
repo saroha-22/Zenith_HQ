@@ -111,6 +111,7 @@ export default class CampusScene extends Phaser.Scene {
     this.drawMap(grid);
     this.drawBlocks();
     this.drawLandmarks();
+    this.drawLoungeInterior();
     this.drawDoors();
     this.drawLabels();
     this.createLocalPlayer();
@@ -739,6 +740,124 @@ export default class CampusScene extends Phaser.Scene {
     drawFireAlarm(22 * TILE_SIZE + 28, 22 * TILE_SIZE + 16); // lift area
     drawFireAlarm(36 * TILE_SIZE, 55 * TILE_SIZE + 16); // middle crossing
     drawFireAlarm(16 * TILE_SIZE + 4, 92 * TILE_SIZE + 14); // bottom walkway
+  }
+
+  drawLoungeInterior() {
+    // Lounge interior: cols 24..31 (x=768..1024, w=256), rows 1..3 (y=32..128, h=96)
+    // Door enters on the left at y=32..96 -> keep a clear >1-tile path across y=56..94
+    const lx = 24 * TILE_SIZE;
+    const ly = 1 * TILE_SIZE;
+    const lw = 8 * TILE_SIZE;
+    const lh = 3 * TILE_SIZE;
+    const g = this.add.graphics().setDepth(1);
+
+    // 1. Dark patterned carpet across the entire interior
+    g.fillStyle(0x1f2430, 1);
+    g.fillRect(lx, ly, lw, lh);
+    g.lineStyle(1, 0x334155, 0.38);
+    for (let cx = lx; cx < lx + lw; cx += 16) {
+      g.lineBetween(cx, ly, cx, ly + lh);
+    }
+    for (let cy = ly; cy < ly + lh; cy += 16) {
+      g.lineBetween(lx, cy, lx + lw, cy);
+    }
+    g.fillStyle(0x475569, 0.22);
+    for (let cy = ly + 8; cy < ly + lh; cy += 16) {
+      for (let cx = lx + 8; cx < lx + lw; cx += 16) {
+        g.fillRect(cx - 1.5, cy - 1.5, 3, 3);
+      }
+    }
+
+    // 2. Stepped wooden seating along the north long wall with warm yellow LED light strips
+    const seatX = lx + 46;
+    const seatW = 148;
+    // Upper tier
+    g.fillStyle(0x7c4a21, 1);
+    g.fillRect(seatX, ly + 1, seatW, 11);
+    // Lower tier
+    g.fillStyle(0x9a5f2d, 1);
+    g.fillRect(seatX, ly + 12, seatW, 10);
+    g.lineStyle(1, 0x45220a, 0.8);
+    g.strokeRect(seatX, ly + 1, seatW, 11);
+    g.strokeRect(seatX, ly + 12, seatW, 10);
+    // Warm yellow light strips glowing along step edges
+    g.fillStyle(0xfde047, 0.9);
+    g.fillRect(seatX + 2, ly + 10.5, seatW - 4, 2);
+    g.fillRect(seatX + 2, ly + 20.5, seatW - 4, 2);
+    g.fillStyle(0xfef08a, 0.22);
+    g.fillRect(seatX + 2, ly + 22, seatW - 4, 4);
+
+    // 3. Tall wooden shelf unit at the far right end
+    const shX = lx + lw - 20;
+    const shY = ly + 6;
+    const shW = 18;
+    const shH = lh - 12;
+    g.fillStyle(0x0f172a, 0.35);
+    g.fillRect(shX - 2, shY + 2, shW + 2, shH);
+    g.fillStyle(0x5c3317, 1);
+    g.fillRect(shX, shY, shW, shH);
+    g.lineStyle(1.2, 0x3b1f0d, 1);
+    g.strokeRect(shX, shY, shW, shH);
+    const shelfColors = [0xef4444, 0x38bdf8, 0xfbbf24, 0x34d399, 0xa78bfa, 0xf472b6];
+    for (let i = 0; i < 6; i++) {
+      const by = shY + 6 + i * 12;
+      g.fillStyle(0x3b1f0d, 0.9);
+      g.fillRect(shX + 2, by + 7, shW - 4, 2);
+      g.fillStyle(shelfColors[i % shelfColors.length], 0.85);
+      g.fillRect(shX + 4, by, 5, 7);
+      g.fillStyle(shelfColors[(i + 2) % shelfColors.length], 0.85);
+      g.fillRect(shX + 10, by + 1, 4, 6);
+    }
+
+    // 4. Screen on a stand (facing seating/table, clear of main path)
+    const scX = shX - 18;
+    const scY = ly + 42;
+    g.fillStyle(0x0f172a, 0.35);
+    g.fillRect(scX - 3, scY - 12, 8, 28);
+    g.fillStyle(0x334155, 1);
+    g.fillRoundedRect(scX - 4, scY - 14, 8, 28, 2);
+    g.fillStyle(0x0f172a, 1);
+    g.fillRect(scX - 1, scY - 12, 4, 24);
+    g.fillStyle(0x38bdf8, 0.75);
+    g.fillRect(scX - 2.5, scY - 11, 2, 22);
+
+    // 5. Long wooden table with 3 small office chairs (lower center)
+    const tbX = lx + 74;
+    const tbY = ly + lh - 22;
+    const tbW = 86;
+    const tbH = 17;
+    // Small office chairs tucked along the bottom edge
+    for (const chX of [tbX + 14, tbX + 43, tbX + 72]) {
+      g.fillStyle(0x0f172a, 0.3);
+      g.fillCircle(chX, tbY + tbH + 2, 4.5);
+      g.fillStyle(0x334155, 1);
+      g.fillCircle(chX, tbY + tbH + 1, 4);
+      g.lineStyle(1, 0x64748b, 0.8);
+      g.strokeCircle(chX, tbY + tbH + 1, 4);
+    }
+    g.fillStyle(0x0f172a, 0.35);
+    g.fillRoundedRect(tbX + 1, tbY + 2, tbW, tbH, 3);
+    g.fillStyle(0x8a5228, 1);
+    g.fillRoundedRect(tbX, tbY, tbW, tbH, 3);
+    g.lineStyle(1.4, 0x45220a, 1);
+    g.strokeRoundedRect(tbX, tbY, tbW, tbH, 3);
+    g.fillStyle(0xffffff, 0.14);
+    g.fillRect(tbX + 3, tbY + 2, tbW - 6, 3);
+
+    // 6. Two small dark sofas (flanking the table, leaving door path completely open)
+    const drawSofa = (sx, sy, sw, sh) => {
+      g.fillStyle(0x0f172a, 0.35);
+      g.fillRoundedRect(sx + 1, sy + 2, sw, sh, 3);
+      g.fillStyle(0x27272a, 1);
+      g.fillRoundedRect(sx, sy, sw, sh, 3);
+      g.fillStyle(0x3f3f46, 1);
+      g.fillRoundedRect(sx + 3, sy + 2, sw - 6, sh - 6, 2);
+      g.lineStyle(1, 0x18181b, 0.9);
+      g.strokeRoundedRect(sx, sy, sw, sh, 3);
+      g.lineBetween(sx + sw / 2, sy + 2, sx + sw / 2, sy + sh - 4);
+    };
+    drawSofa(lx + 16, ly + lh - 22, 44, 18); // left dark sofa
+    drawSofa(lx + 174, ly + lh - 22, 44, 18); // right dark sofa
   }
 
   drawAtrium(block) {
