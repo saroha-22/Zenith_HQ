@@ -5,6 +5,7 @@ import {
   MAP_WIDTH,
   MAP_HEIGHT,
   TILE_SIZE,
+  WALKABLE_RECTS,
   ROOMS,
   BLOCKS,
   DOORS,
@@ -45,6 +46,41 @@ const BLOCK_LABELS = {
 };
 
 const SOLID_TYPES = new Set(['wall', 'closed', 'atrium', 'lift', 'stairs']);
+const GLASS_ROOM_TYPES = new Set(['computer', 'office', 'lounge', 'lab']);
+
+function getWalkableIndex(row, col) {
+  for (let i = 0; i < WALKABLE_RECTS.length; i++) {
+    const r = WALKABLE_RECTS[i];
+    if (col >= r.x && col < r.x + r.w && row >= r.y && row < r.y + r.h) {
+      return i;
+    }
+  }
+  return -1;
+}
+
+function getWallRoomType(row, col) {
+  for (const room of ROOMS) {
+    const [rx, ry, rw, rh] = room.rect;
+    const onEdge =
+      row >= ry &&
+      row < ry + rh &&
+      col >= rx &&
+      col < rx + rw &&
+      (row === ry || row === ry + rh - 1 || col === rx || col === rx + rw - 1);
+    if (onEdge && GLASS_ROOM_TYPES.has(room.type)) {
+      return 'glass';
+    }
+  }
+  return null;
+}
+
+function getNearestWalkZone(row, col) {
+  for (const [dr, dc] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+    const idx = getWalkableIndex(row + dr, col + dc);
+    if (idx !== -1) return idx;
+  }
+  return 5;
+}
 
 export default class CampusScene extends Phaser.Scene {
   constructor() {
@@ -72,6 +108,17 @@ export default class CampusScene extends Phaser.Scene {
   drawMap(grid) {
     const g = this.add.graphics().setDepth(0);
 
+    const drawSpeckles = (x, y, row, col, light = true) => {
+      const darkDot = light ? 0x64748b : 0x334155;
+      const brightDot = light ? 0xe2e8f0 : 0x94a3b8;
+      for (let i = 0; i < 4; i++) {
+        const sx = x + 3 + ((row * 31 + col * 17 + i * 11) % 25);
+        const sy = y + 3 + ((row * 13 + col * 29 + i * 19) % 25);
+        g.fillStyle(i % 2 === 0 ? darkDot : brightDot, light ? 0.35 : 0.28);
+        g.fillRect(sx, sy, 2, 2);
+      }
+    };
+
     for (let row = 0; row < MAP_ROWS; row++) {
       for (let col = 0; col < MAP_COLS; col++) {
         const tileType = grid[row][col];
@@ -81,17 +128,102 @@ export default class CampusScene extends Phaser.Scene {
         const y = row * TILE_SIZE;
 
         if (tileType === 'wall') {
-          g.fillStyle(0x475569, 1);
-          g.fillRect(x, y, TILE_SIZE, TILE_SIZE);
-          g.fillStyle(0x64748b, 0.5);
-          g.fillRect(x, y, TILE_SIZE, 6);
-          g.lineStyle(1, 0x1e293b, 0.5);
-          g.strokeRect(x, y, TILE_SIZE, TILE_SIZE);
+          const wallKind = getWallRoomType(row, col);
+          if (wallKind === 'glass') {
+            // Glass wall with thin bronze frame
+            g.fillStyle(0x93c5fd, 0.36);
+            g.fillRect(x, y, TILE_SIZE, TILE_SIZE);
+            g.fillStyle(0xe0f2fe, 0.25);
+            g.fillTriangle(x + 2, y + 2, x + 14, y + 2, x + 2, y + 22);
+            g.fillStyle(0x7c5332, 1);
+            g.fillRect(x, y, TILE_SIZE, 3);
+            g.fillRect(x, y + TILE_SIZE - 4, TILE_SIZE, 4);
+            g.fillRect(x, y, 2, TILE_SIZE);
+            g.fillRect(x + TILE_SIZE - 2, y, 2, TILE_SIZE);
+          } else {
+            const zone = getNearestWalkZone(row, col);
+            const warm = zone === 2 || zone === 3;
+            const upperWall = warm ? 0xd9cdb8 : 0xe8edf2;
+            const topCap = warm ? 0xc2b298 : 0xcbd5e1;
+            const panelColor = warm ? 0x6f4e37 : 0x64748b;
+            const ribColor = warm ? 0x563b28 : 0x475569;
+
+            // Upper painted wall + lighter top cap
+            g.fillStyle(upperWall, 1);
+            g.fillRect(x, y, TILE_SIZE, TILE_SIZE);
+            g.fillStyle(topCap, 1);
+            g.fillRect(x, y, TILE_SIZE, 5);
+            // Lower panel (brown for zones 2/3, grey ribbed for zones 0/1/4/5)
+            g.fillStyle(panelColor, 1);
+            g.fillRect(x, y + 18, TILE_SIZE, 14);
+            if (!warm) {
+              // Ribbed vertical grooves on grey panel
+              g.fillStyle(ribColor, 0.65);
+              for (let rx = 4; rx < TILE_SIZE; rx += 6) {
+                g.fillRect(x + rx, y + 19, 2, 12);
+              }
+            } else {
+              // Warm trim line on brown panel
+              g.fillStyle(ribColor, 0.6);
+              g.fillRect(x, y + 18, TILE_SIZE, 2);
+              g.fillRect(x, y + 29, TILE_SIZE, 3);
+            }
+            g.lineStyle(1, 0x0f172a, 0.14);
+            g.strokeRect(x, y, TILE_SIZE, TILE_SIZE);
+          }
         } else if (BLOCK_COLORS[tileType] !== undefined) {
           g.fillStyle(BLOCK_COLORS[tileType], 1);
           g.fillRect(x, y, TILE_SIZE, TILE_SIZE);
           g.lineStyle(1, 0x334155, 0.45);
           g.strokeRect(x, y, TILE_SIZE, TILE_SIZE);
+        } else if (tileType === 'walkway') {
+          const zone = getWalkableIndex(row, col);
+          if (zone === 5) {
+            // Index 5 (bottom): large plain square tiles on light speckled grey granite
+            const alt = (Math.floor(row / 2) + Math.floor(col / 2)) % 2 === 0;
+            g.fillStyle(alt ? 0xa3adb8 : 0x9aa4b0, 1);
+            g.fillRect(x, y, TILE_SIZE, TILE_SIZE);
+            drawSpeckles(x, y, row, col, true);
+            g.lineStyle(1, 0x64748b, 0.3);
+            if (row % 2 === 0) g.lineBetween(x, y, x + TILE_SIZE, y);
+            if (col % 2 === 0) g.lineBetween(x, y, x, y + TILE_SIZE);
+          } else if (zone === 4 || zone === 0) {
+            // Index 4 & 0: horizontal light stripes on speckled grey granite
+            g.fillStyle(0x9aa4b0, 1);
+            g.fillRect(x, y, TILE_SIZE, TILE_SIZE);
+            if (row % 2 === 0) {
+              g.fillStyle(0xc5cdd6, 0.65);
+              g.fillRect(x, y + 10, TILE_SIZE, 10);
+            }
+            drawSpeckles(x, y, row, col, true);
+            g.lineStyle(1, 0x64748b, 0.18);
+            g.strokeRect(x, y, TILE_SIZE, TILE_SIZE);
+          } else if (zone === 3 || zone === 2) {
+            // Index 3 & 2: darker granite floor with horizontal beige stripes
+            g.fillStyle(0x525b66, 1);
+            g.fillRect(x, y, TILE_SIZE, TILE_SIZE);
+            if (row % 2 === 0) {
+              g.fillStyle(0xcabca0, 0.55);
+              g.fillRect(x, y + 10, TILE_SIZE, 9);
+            }
+            drawSpeckles(x, y, row, col, false);
+            g.lineStyle(1, 0x1e293b, 0.22);
+            g.strokeRect(x, y, TILE_SIZE, TILE_SIZE);
+          } else if (zone === 1) {
+            // Index 1 (lift area): black diamond lattice on light speckled grey granite
+            g.fillStyle(0xb0b8c1, 1);
+            g.fillRect(x, y, TILE_SIZE, TILE_SIZE);
+            drawSpeckles(x, y, row, col, true);
+            g.lineStyle(1.4, 0x0f172a, 0.72);
+            g.lineBetween(x + 16, y, x + 32, y + 16);
+            g.lineBetween(x + 32, y + 16, x + 16, y + 32);
+            g.lineBetween(x + 16, y + 32, x, y + 16);
+            g.lineBetween(x, y + 16, x + 16, y);
+          } else {
+            g.fillStyle(0x9aa4b0, 1);
+            g.fillRect(x, y, TILE_SIZE, TILE_SIZE);
+            drawSpeckles(x, y, row, col, true);
+          }
         } else {
           const fill = FLOOR_COLORS[tileType] ?? 0x263244;
           g.fillStyle(fill, 1);
