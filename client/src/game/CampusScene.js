@@ -621,6 +621,124 @@ export default class CampusScene extends Phaser.Scene {
     g.fillRect(ledgeX, ledgeY, 10, 44);
     g.lineStyle(1.2, 0x451a03, 1);
     g.strokeRect(ledgeX, ledgeY, 10, 44);
+
+    // 8. Bottom walkway: plain lettering "Zenith School of AI" on the wall
+    this.add
+      .text(12 * TILE_SIZE, 91 * TILE_SIZE + 16, 'Zenith School of AI', {
+        fontFamily: 'Inter, Segoe UI, sans-serif',
+        fontSize: '11px',
+        fontStyle: 'bold',
+        color: '#f8fafc',
+        stroke: '#0f172a',
+        strokeThickness: 3,
+      })
+      .setOrigin(0.5)
+      .setDepth(3);
+
+    // 9. Small red-orange wall decorations near classroom doors (scenery only)
+    const drawWallDecor = (dx, dy) => {
+      g.fillStyle(0xea580c, 1);
+      g.fillRoundedRect(dx - 5, dy - 7, 10, 14, 2);
+      g.fillStyle(0xf97316, 1);
+      g.fillRect(dx - 3, dy - 5, 6, 4);
+      g.fillStyle(0xfed7aa, 0.85);
+      g.fillRect(dx - 3, dy + 1, 6, 4);
+      g.lineStyle(1, 0x7c2d12, 0.8);
+      g.strokeRoundedRect(dx - 5, dy - 7, 10, 14, 2);
+    };
+    drawWallDecor(15 * TILE_SIZE + 26, 4 * TILE_SIZE + 12); // near Bengio door
+    drawWallDecor(15 * TILE_SIZE + 26, 12 * TILE_SIZE + 12); // near Hinton door
+    drawWallDecor(24 * TILE_SIZE + 6, 66 * TILE_SIZE + 10); // near LeCun door
+    drawWallDecor(24 * TILE_SIZE + 6, 81 * TILE_SIZE + 10); // near Classroom door
+
+    // 10. Small white counter with navy panels near Stairs 2 (middle crossing)
+    const cntX = 38 * TILE_SIZE + 4;
+    const cntY = 56 * TILE_SIZE + 6;
+    const cntW = 36;
+    const cntH = 22;
+    g.fillStyle(0x0f172a, 0.25);
+    g.fillRect(cntX + 2, cntY + 3, cntW, cntH);
+    g.fillStyle(0x1e3a8a, 1);
+    g.fillRect(cntX, cntY + 6, cntW, cntH - 6);
+    g.fillStyle(0xf8fafc, 1);
+    g.fillRect(cntX - 1, cntY, cntW + 2, 10);
+    g.lineStyle(1, 0x0f172a, 0.45);
+    g.strokeRect(cntX - 1, cntY, cntW + 2, 10);
+    g.strokeRect(cntX, cntY + 6, cntW, cntH - 6);
+    g.lineStyle(1, 0x3b82f6, 0.55);
+    g.lineBetween(cntX + cntW / 2, cntY + 11, cntX + cntW / 2, cntY + cntH - 2);
+
+    // 11. Built-in granite benches between columns on Gaming Room side of atrium
+    const atrBlock = BLOCKS.find((b) => b.type === 'atrium');
+    if (atrBlock) {
+      const ax = atrBlock.x * TILE_SIZE;
+      const ay = atrBlock.y * TILE_SIZE;
+      const ah = atrBlock.h * TILE_SIZE;
+      const benchXs = ax - 24;
+      const benchH = 66;
+      const benchW = 14;
+      for (const frac of [0.125, 0.375, 0.625, 0.875]) {
+        const by = ay + ah * frac - benchH / 2;
+        g.fillStyle(0x0f172a, 0.25);
+        g.fillRect(benchXs + 1, by + 2, benchW, benchH);
+        g.fillStyle(0x64748b, 1);
+        g.fillRect(benchXs, by, benchW, benchH);
+        g.fillStyle(0x94a3b8, 1);
+        g.fillRect(benchXs + 2, by + 2, benchW - 4, benchH - 4);
+        g.lineStyle(1, 0x334155, 0.6);
+        g.strokeRect(benchXs, by, benchW, benchH);
+        g.fillStyle(0x475569, 0.45);
+        g.fillRect(benchXs + 4, by + 14, 2, 2);
+        g.fillRect(benchXs + 8, by + 44, 2, 2);
+      }
+    }
+
+    // 12. Top passage: green dustbin by glass wall, small blue pennants, "New Ideas Are Born Here" on Lounge glass
+    const topBinX = 22 * TILE_SIZE + 14;
+    const topBinY = 10 * TILE_SIZE + 16;
+    g.fillStyle(0x16a34a, 1);
+    g.fillCircle(topBinX, topBinY, 6.5);
+    g.lineStyle(1.5, 0x14532d, 1);
+    g.strokeCircle(topBinX, topBinY, 6.5);
+    g.fillStyle(0x052e16, 0.8);
+    g.fillRect(topBinX - 3, topBinY - 1, 6, 2);
+
+    // Small blue pennants strung across top passage
+    const penY = 3 * TILE_SIZE + 10;
+    g.lineStyle(1, 0x1e293b, 0.55);
+    g.lineBetween(16 * TILE_SIZE + 10, penY, 23 * TILE_SIZE - 10, penY);
+    for (let px = 16 * TILE_SIZE + 22; px < 23 * TILE_SIZE - 20; px += 22) {
+      g.fillStyle((px / 22) % 2 < 1 ? 0x2563eb : 0x38bdf8, 0.9);
+      g.fillTriangle(px, penY, px + 14, penY, px + 7, penY + 12);
+    }
+
+    // "New Ideas Are Born Here" on the Lounge glass wall
+    this.add
+      .text(23 * TILE_SIZE + 16, 3.5 * TILE_SIZE, 'New Ideas Are\nBorn Here', {
+        fontFamily: 'Inter, Segoe UI, sans-serif',
+        fontSize: '8px',
+        fontStyle: 'bold',
+        color: '#e0f2fe',
+        stroke: '#0f172a',
+        strokeThickness: 2.5,
+        align: 'center',
+      })
+      .setOrigin(0.5)
+      .setDepth(3);
+
+    // 13. Small red fire alarm boxes mounted visually on walkway walls
+    const drawFireAlarm = (fx, fy) => {
+      g.fillStyle(0xdc2626, 1);
+      g.fillRect(fx - 3.5, fy - 4.5, 7, 9);
+      g.lineStyle(1, 0x7f1d1d, 1);
+      g.strokeRect(fx - 3.5, fy - 4.5, 7, 9);
+      g.fillStyle(0xf8fafc, 1);
+      g.fillRect(fx - 2, fy - 2.5, 4, 3);
+    };
+    drawFireAlarm(16 * TILE_SIZE + 4, 9 * TILE_SIZE); // top passage
+    drawFireAlarm(22 * TILE_SIZE + 28, 22 * TILE_SIZE + 16); // lift area
+    drawFireAlarm(36 * TILE_SIZE, 55 * TILE_SIZE + 16); // middle crossing
+    drawFireAlarm(16 * TILE_SIZE + 4, 92 * TILE_SIZE + 14); // bottom walkway
   }
 
   drawAtrium(block) {
