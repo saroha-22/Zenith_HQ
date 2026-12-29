@@ -475,8 +475,8 @@ export default class CampusScene extends Phaser.Scene {
         g.fillRect(cx + 5, cy - 2, 9, 4);
       }
     };
-    // Beside the bottom lift
-    drawRedDoubleDoor(7 * TILE_SIZE + 8, 95 * TILE_SIZE, true);
+    // Beside the bottom lift (shifted -5 from row 95 to 90)
+    drawRedDoubleDoor(7 * TILE_SIZE + 8, 90 * TILE_SIZE, true);
     // Beside the left lift near Gaming Room
     drawRedDoubleDoor(15 * TILE_SIZE + 22, 24 * TILE_SIZE, true);
 
@@ -591,8 +591,8 @@ export default class CampusScene extends Phaser.Scene {
       this.colliders.add(box);
     };
 
-    drawCubeStand(17 * TILE_SIZE + 22, 64 * TILE_SIZE + 14);
-    drawCubeStand(24 * TILE_SIZE - 22, 64 * TILE_SIZE + 14);
+    drawCubeStand(17 * TILE_SIZE + 22, 59 * TILE_SIZE + 14);
+    drawCubeStand(24 * TILE_SIZE - 22, 59 * TILE_SIZE + 14);
 
     // 6. Water cooler & green dustbin near Pods 1-3 (well clear of pod doors)
     const wcX = 27 * TILE_SIZE + 12;
@@ -623,9 +623,9 @@ export default class CampusScene extends Phaser.Scene {
     g.lineStyle(1.2, 0x451a03, 1);
     g.strokeRect(ledgeX, ledgeY, 10, 44);
 
-    // 8. Bottom walkway: plain lettering "Zenith School of AI" on the wall
+    // 8. Bottom walkway: plain lettering "Zenith School of AI" on the wall (shifted -5 from row 91 to 86)
     this.add
-      .text(12 * TILE_SIZE, 91 * TILE_SIZE + 16, 'Zenith School of AI', {
+      .text(12 * TILE_SIZE, 86 * TILE_SIZE + 16, 'Zenith School of AI', {
         fontFamily: 'Inter, Segoe UI, sans-serif',
         fontSize: '11px',
         fontStyle: 'bold',
@@ -649,8 +649,8 @@ export default class CampusScene extends Phaser.Scene {
     };
     drawWallDecor(15 * TILE_SIZE + 26, 4 * TILE_SIZE + 12); // near Bengio door
     drawWallDecor(15 * TILE_SIZE + 26, 12 * TILE_SIZE + 12); // near Hinton door
-    drawWallDecor(24 * TILE_SIZE + 6, 66 * TILE_SIZE + 10); // near LeCun door
-    drawWallDecor(24 * TILE_SIZE + 6, 81 * TILE_SIZE + 10); // near Classroom door
+    drawWallDecor(24 * TILE_SIZE + 6, 61 * TILE_SIZE + 10); // near LeCun door (shifted -5)
+    drawWallDecor(24 * TILE_SIZE + 6, 76 * TILE_SIZE + 10); // near Classroom door (shifted -5)
 
     // 10. Small white counter with navy panels near Stairs 2 (middle crossing)
     const cntX = 38 * TILE_SIZE + 4;
@@ -739,7 +739,7 @@ export default class CampusScene extends Phaser.Scene {
     drawFireAlarm(16 * TILE_SIZE + 4, 9 * TILE_SIZE); // top passage
     drawFireAlarm(22 * TILE_SIZE + 28, 22 * TILE_SIZE + 16); // lift area
     drawFireAlarm(36 * TILE_SIZE, 55 * TILE_SIZE + 16); // middle crossing
-    drawFireAlarm(16 * TILE_SIZE + 4, 92 * TILE_SIZE + 14); // bottom walkway
+    drawFireAlarm(16 * TILE_SIZE + 4, 87 * TILE_SIZE + 14); // bottom walkway (shifted -5)
   }
 
   drawLoungeInterior() {
