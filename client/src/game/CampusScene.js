@@ -47,6 +47,8 @@ const BLOCK_LABELS = {
 
 const SOLID_TYPES = new Set(['wall', 'closed', 'atrium', 'lift', 'stairs']);
 const GLASS_ROOM_TYPES = new Set(['computer', 'office', 'lounge', 'lab']);
+const ATRIUM_ROOM_TYPES = new Set(['study', 'washroom', 'gaming', 'staff']);
+const ROOM_TYPE_BY_NAME = new Map(ROOMS.map((r) => [r.name, r.type]));
 
 function getWalkableIndex(row, col) {
   for (let i = 0; i < WALKABLE_RECTS.length; i++) {
@@ -58,7 +60,7 @@ function getWalkableIndex(row, col) {
   return -1;
 }
 
-function getWallRoomType(row, col) {
+function getWallRoom(row, col) {
   for (const room of ROOMS) {
     const [rx, ry, rw, rh] = room.rect;
     const onEdge =
@@ -67,11 +69,14 @@ function getWallRoomType(row, col) {
       col >= rx &&
       col < rx + rw &&
       (row === ry || row === ry + rh - 1 || col === rx || col === rx + rw - 1);
-    if (onEdge && GLASS_ROOM_TYPES.has(room.type)) {
-      return 'glass';
-    }
+    if (onEdge) return room;
   }
   return null;
+}
+
+function getWallRoomType(row, col) {
+  const room = getWallRoom(row, col);
+  return room && GLASS_ROOM_TYPES.has(room.type) ? 'glass' : null;
 }
 
 function getNearestWalkZone(row, col) {
@@ -80,6 +85,13 @@ function getNearestWalkZone(row, col) {
     if (idx !== -1) return idx;
   }
   return 5;
+}
+
+function isWarmAtriumWall(row, col) {
+  const zone = getNearestWalkZone(row, col);
+  if (zone === 2 || zone === 3) return true;
+  const room = getWallRoom(row, col);
+  return Boolean(room && ATRIUM_ROOM_TYPES.has(room.type));
 }
 
 export default class CampusScene extends Phaser.Scene {
@@ -128,48 +140,72 @@ export default class CampusScene extends Phaser.Scene {
         const y = row * TILE_SIZE;
 
         if (tileType === 'wall') {
+          const isWallAt = (r, c) =>
+            r >= 0 && r < MAP_ROWS && c >= 0 && c < MAP_COLS && grid[r][c] === 'wall';
+          const isWalkAt = (r, c) =>
+            r >= 0 && r < MAP_ROWS && c >= 0 && c < MAP_COLS && grid[r][c] === 'walkway';
+
           const wallKind = getWallRoomType(row, col);
           if (wallKind === 'glass') {
-            // Glass wall with thin bronze frame
-            g.fillStyle(0x93c5fd, 0.36);
+            // Glass wall with thin bronze frame (clean edges only on outer borders)
+            g.fillStyle(0x93c5fd, 0.34);
             g.fillRect(x, y, TILE_SIZE, TILE_SIZE);
-            g.fillStyle(0xe0f2fe, 0.25);
-            g.fillTriangle(x + 2, y + 2, x + 14, y + 2, x + 2, y + 22);
+            g.fillStyle(0xe0f2fe, 0.22);
+            g.fillTriangle(x + 2, y + 2, x + 12, y + 2, x + 2, y + 18);
             g.fillStyle(0x7c5332, 1);
-            g.fillRect(x, y, TILE_SIZE, 3);
-            g.fillRect(x, y + TILE_SIZE - 4, TILE_SIZE, 4);
-            g.fillRect(x, y, 2, TILE_SIZE);
-            g.fillRect(x + TILE_SIZE - 2, y, 2, TILE_SIZE);
+            if (!isWallAt(row - 1, col)) g.fillRect(x, y, TILE_SIZE, 3);
+            if (!isWallAt(row + 1, col)) g.fillRect(x, y + TILE_SIZE - 3, TILE_SIZE, 3);
+            if (!isWallAt(row, col - 1)) g.fillRect(x, y, 2.5, TILE_SIZE);
+            if (!isWallAt(row, col + 1)) g.fillRect(x + TILE_SIZE - 2.5, y, 2.5, TILE_SIZE);
           } else {
-            const zone = getNearestWalkZone(row, col);
-            const warm = zone === 2 || zone === 3;
-            const upperWall = warm ? 0xd9cdb8 : 0xe8edf2;
-            const topCap = warm ? 0xc2b298 : 0xcbd5e1;
+            // ONE clean thin top-down wall (no stacked white/grey bands per tile)
+            const warm = isWarmAtriumWall(row, col);
+            const wallFill = warm ? 0xd9cdb8 : 0xe8edf2;
             const panelColor = warm ? 0x6f4e37 : 0x64748b;
-            const ribColor = warm ? 0x563b28 : 0x475569;
+            const ribColor = warm ? 0x4e3422 : 0x475569;
+            const edgeColor = warm ? 0x8c7a62 : 0x94a3b8;
 
-            // Upper painted wall + lighter top cap
-            g.fillStyle(upperWall, 1);
+            g.fillStyle(wallFill, 1);
             g.fillRect(x, y, TILE_SIZE, TILE_SIZE);
-            g.fillStyle(topCap, 1);
-            g.fillRect(x, y, TILE_SIZE, 5);
-            // Lower panel (brown for zones 2/3, grey ribbed for zones 0/1/4/5)
-            g.fillStyle(panelColor, 1);
-            g.fillRect(x, y + 18, TILE_SIZE, 14);
-            if (!warm) {
-              // Ribbed vertical grooves on grey panel
-              g.fillStyle(ribColor, 0.65);
+
+            // Show ribbed panel ONLY once, on the side facing a walkway
+            const ribSize = 8;
+            if (isWalkAt(row + 1, col)) {
+              g.fillStyle(panelColor, 1);
+              g.fillRect(x, y + TILE_SIZE - ribSize, TILE_SIZE, ribSize);
+              g.fillStyle(ribColor, 0.72);
               for (let rx = 4; rx < TILE_SIZE; rx += 6) {
-                g.fillRect(x + rx, y + 19, 2, 12);
+                g.fillRect(x + rx, y + TILE_SIZE - ribSize + 1, 2, ribSize - 2);
               }
-            } else {
-              // Warm trim line on brown panel
-              g.fillStyle(ribColor, 0.6);
-              g.fillRect(x, y + 18, TILE_SIZE, 2);
-              g.fillRect(x, y + 29, TILE_SIZE, 3);
+            } else if (isWalkAt(row - 1, col)) {
+              g.fillStyle(panelColor, 1);
+              g.fillRect(x, y, TILE_SIZE, ribSize);
+              g.fillStyle(ribColor, 0.72);
+              for (let rx = 4; rx < TILE_SIZE; rx += 6) {
+                g.fillRect(x + rx, y + 1, 2, ribSize - 2);
+              }
+            } else if (isWalkAt(row, col + 1)) {
+              g.fillStyle(panelColor, 1);
+              g.fillRect(x + TILE_SIZE - ribSize, y, ribSize, TILE_SIZE);
+              g.fillStyle(ribColor, 0.72);
+              for (let ry = 4; ry < TILE_SIZE; ry += 6) {
+                g.fillRect(x + TILE_SIZE - ribSize + 1, y + ry, ribSize - 2, 2);
+              }
+            } else if (isWalkAt(row, col - 1)) {
+              g.fillStyle(panelColor, 1);
+              g.fillRect(x, y, ribSize, TILE_SIZE);
+              g.fillStyle(ribColor, 0.72);
+              for (let ry = 4; ry < TILE_SIZE; ry += 6) {
+                g.fillRect(x + 1, y + ry, ribSize - 2, 2);
+              }
             }
-            g.lineStyle(1, 0x0f172a, 0.14);
-            g.strokeRect(x, y, TILE_SIZE, TILE_SIZE);
+
+            // Thin crisp outer outline only where wall touches non-wall (merges adjacent walls)
+            g.lineStyle(1, edgeColor, 0.65);
+            if (!isWallAt(row - 1, col)) g.lineBetween(x, y + 0.5, x + TILE_SIZE, y + 0.5);
+            if (!isWallAt(row + 1, col)) g.lineBetween(x, y + TILE_SIZE - 0.5, x + TILE_SIZE, y + TILE_SIZE - 0.5);
+            if (!isWallAt(row, col - 1)) g.lineBetween(x + 0.5, y, x + 0.5, y + TILE_SIZE);
+            if (!isWallAt(row, col + 1)) g.lineBetween(x + TILE_SIZE - 0.5, y, x + TILE_SIZE - 0.5, y + TILE_SIZE);
           }
         } else if (BLOCK_COLORS[tileType] !== undefined) {
           g.fillStyle(BLOCK_COLORS[tileType], 1);
@@ -282,23 +318,53 @@ export default class CampusScene extends Phaser.Scene {
   drawDoors() {
     this.doors = [];
     for (const door of DOORS) {
-      const leaf = this.add.rectangle(
-        door.cx,
-        door.cy,
-        door.widthPx - 14,
-        door.heightPx - 2,
-        0x92400e,
-      );
-      leaf.setStrokeStyle(1.5, 0x451a03);
-      leaf.setDepth(5);
+      const roomType = ROOM_TYPE_BY_NAME.get(door.roomName);
+      const isGlassDoor = GLASS_ROOM_TYPES.has(roomType);
+      const isWhiteDoor = roomType === 'class';
+      const w = door.widthPx - 12;
+      const h = door.heightPx - 2;
+      const handleX = door.side === 'left' ? w / 2 - 4 : -w / 2 + 4;
 
-      const handle = this.add.circle(
-        door.cx + (door.side === 'left' ? 4 : -4),
-        door.cy,
-        2.5,
-        0xfbbf24,
-      );
-      handle.setDepth(6);
+      const leaf = this.add.container(door.cx, door.cy).setDepth(5);
+      const dg = this.add.graphics();
+
+      if (isGlassDoor) {
+        // Labs, office, and lounge: glass door with bronze frame & metal handle
+        dg.fillStyle(0x93c5fd, 0.45);
+        dg.fillRect(-w / 2, -h / 2, w, h);
+        dg.fillStyle(0xe0f2fe, 0.35);
+        dg.fillRect(-w / 2 + 2, -h / 2 + 3, Math.max(3, w / 2 - 2), h - 6);
+        dg.lineStyle(2, 0x7c5332, 1);
+        dg.strokeRect(-w / 2, -h / 2, w, h);
+      } else if (isWhiteDoor) {
+        // Classroom, LeCun, Bengio, Hinton: clean white door
+        dg.fillStyle(0xf8fafc, 1);
+        dg.fillRect(-w / 2, -h / 2, w, h);
+        dg.lineStyle(2, 0xcbd5e1, 1);
+        dg.strokeRect(-w / 2, -h / 2, w, h);
+        dg.lineStyle(1, 0xe2e8f0, 0.9);
+        dg.strokeRect(-w / 2 + 3, -h / 2 + 4, w - 6, h - 8);
+      } else {
+        // Pods & other rooms: grey-taupe, white frame, tall narrow glass window
+        dg.fillStyle(0x8e867c, 1);
+        dg.fillRect(-w / 2, -h / 2, w, h);
+        dg.lineStyle(2.5, 0xf8fafc, 1);
+        dg.strokeRect(-w / 2, -h / 2, w, h);
+        // Tall narrow glass window
+        const winW = Math.max(4, Math.min(6, w - 10));
+        dg.fillStyle(0xbae6fd, 0.85);
+        dg.fillRect(-winW / 2, -h / 2 + 7, winW, h - 18);
+        dg.lineStyle(1, 0x475569, 0.65);
+        dg.strokeRect(-winW / 2, -h / 2 + 7, winW, h - 18);
+      }
+
+      // Metal handle on every door
+      dg.fillStyle(0xe2e8f0, 1);
+      dg.fillCircle(handleX, 0, 2.3);
+      dg.lineStyle(0.8, 0x334155, 0.9);
+      dg.strokeCircle(handleX, 0, 2.3);
+
+      leaf.add(dg);
 
       this.doors.push({
         cx: door.cx,
@@ -306,7 +372,6 @@ export default class CampusScene extends Phaser.Scene {
         heightPx: door.heightPx,
         side: door.side,
         leaf,
-        handle,
         open: 0,
         triggerDist: 64,
       });
@@ -337,9 +402,7 @@ export default class CampusScene extends Phaser.Scene {
       // Slide vertically along the wall so doorways open smoothly and never trap anyone
       const shiftY = -door.open * (door.heightPx - 6);
       door.leaf.y = door.cy + shiftY;
-      door.handle.y = door.cy + shiftY;
       door.leaf.setAlpha(1 - door.open * 0.45);
-      door.handle.setAlpha(1 - door.open * 0.45);
     }
   }
 
