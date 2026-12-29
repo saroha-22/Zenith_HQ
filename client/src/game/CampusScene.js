@@ -15,6 +15,7 @@ import {
   getRoomAtPosition,
 } from './campusMap';
 import { createCharacterSprite } from './createCharacterSprite';
+import { createAnoopSprite } from './createAnoopSprite';
 import { normalizeCharacterId } from '../utils/characters';
 
 const PLAYER_SPEED = 180;
@@ -115,6 +116,55 @@ export default class CampusScene extends Phaser.Scene {
     this.drawLoungeInterior();
     this.drawDoors();
     this.drawLabels();
+    this.localHealth = 10;
+    this.localDead = false;
+    this.lastHudKey = '';
+    this.anoopBot = null;
+
+    const emitHud = () => {
+      const key = `${this.localHealth}:${this.localDead ? 1 : 0}:${this.currentRoomName === 'Zenith Office' ? 1 : 0}`;
+      if (key === this.lastHudKey) return;
+      this.lastHudKey = key;
+      window.dispatchEvent(
+        new CustomEvent('zenith:player-status', {
+          detail: {
+            health: this.localHealth,
+            maxHealth: 10,
+            isDead: this.localDead,
+            inOffice: this.currentRoomName === 'Zenith Office',
+          },
+        }),
+      );
+    };
+    this.emitHud = emitHud;
+
+    const handleRespawnClick = () => {
+      const sock = this.registry.get('socket');
+      if (sock?.connected) sock.emit('player:respawn');
+    };
+    window.addEventListener('zenith:respawn', handleRespawnClick);
+    this.events.once('shutdown', () => {
+      window.removeEventListener('zenith:respawn', handleRespawnClick);
+      window.dispatchEvent(
+        new CustomEvent('zenith:player-status', {
+          detail: { health: 10, maxHealth: 10, isDead: false, inOffice: false },
+        }),
+      );
+    });
+
+    const officeRoom = ROOMS.find((r) => r.name === 'Zenith Office');
+    if (officeRoom) {
+      const [ox, oy, ow, oh] = officeRoom.rect;
+      const startX = (ox + ow / 2) * TILE_SIZE;
+      const startY = (oy + oh / 2) * TILE_SIZE;
+      this.anoopBot = createAnoopSprite(this, startX, startY);
+    }
+
+    this.events.once('shutdown', () => {
+      this.anoopBot?.destroy();
+      this.anoopBot = null;
+    });
+
     this.createLocalPlayer();
     this.setupControls();
     this.setupMultiplayer();
@@ -1444,7 +1494,7 @@ export default class CampusScene extends Phaser.Scene {
       remote.label.setPosition(x, y - 31);
     };
 
-    const handlePlayerStood = ({ id, seatId }) => {
+      const handlePlayerStood = ({ id, seatId }) => {
       if (seatId && this.occupiedSeats.get(seatId) === id) {
         this.occupiedSeats.delete(seatId);
       }
@@ -1458,12 +1508,107 @@ export default class CampusScene extends Phaser.Scene {
       remote.label.setPosition(remote.x, remote.y - 35);
     };
 
+    const showHitFeedback = (x, y, damage) => {
+      // Cartoon red flash circle (no blood)
+      const flash = this.add.circle(x, y - 6, 18, 0xef4444, 0.55).setDepth(12);
+      this.tweens.add({
+        targets: flash,
+        alpha: 0,
+        scale: 1.45,
+        duration: 240,
+        onComplete: () => flash.destroy(),
+      });
+
+      const pop = this.add
+        .text(x, y - 34, `-${damage}`, {
+          fontFamily: 'Inter, Segoe UI, sans-serif',
+          fontSize: '15px',
+          fontStyle: 'bold',
+          color: '#fca5a5',
+          stroke: '#7f1d1d',
+          strokeThickness: 3,
+        })
+        .setOrigin(0.5)
+        .setDepth(13);
+      this.tweens.add({
+        targets: pop,
+        y: y - 62,
+        alpha: 0,
+        duration: 650,
+        onComplete: () => pop.destroy(),
+      });
+    };
+
+    const handleAnoopState = (state) => {
+      if (!this.anoopBot || !state) return;
+      this.anoopBot.setState(state, this.time.now);
+    };
+
+    const handleAnoopHit = ({ targetId, damage, health }) => {
+      this.anoopBot?.triggerSwing(this.time.now);
+      if (targetId === socket.id) {
+        this.localHealth = typeof health === 'number' ? health : this.localHealth;
+        if (this.player) showHitFeedback(this.player.x, this.player.y, damage || 2);
+        this.cameras.main.flash(140, 239, 68, 68, false);
+        this.emitHud?.();
+      } else {
+        const remote = this.remotePlayers.get(targetId);
+        if (remote) showHitFeedback(remote.x, remote.y, damage || 2);
+      }
+    };
+
+    const handlePlayerHealth = ({ id, health, isDead }) => {
+      if (id === socket.id) {
+        this.localHealth = typeof health === 'number' ? health : 10;
+        this.localDead = Boolean(isDead);
+        this.emitHud?.();
+      }
+    };
+
+    const handlePlayerDied = ({ id }) => {
+      if (id === socket.id) {
+        this.localHealth = 0;
+        this.localDead = true;
+        this.localSeatId = null;
+        if (this.player?.body) this.player.body.setVelocity(0, 0);
+        this.emitHud?.();
+      }
+    };
+
+    const handlePlayerRespawned = ({ id, x, y, room, health }) => {
+      if (id === socket.id) {
+        this.localDead = false;
+        this.localHealth = typeof health === 'number' ? health : 10;
+        this.localSeatId = null;
+        if (this.player) this.player.setPosition(x, y);
+        this.playerChar?.setPosition(x, y);
+        this.playerLabel?.setPosition(x, y - 35);
+        this.currentRoomName = room || 'Corridor';
+        this.registry.get('onRoomChange')?.(this.currentRoomName);
+        this.emitHud?.();
+      } else {
+        const remote = this.remotePlayers.get(id);
+        if (remote) {
+          remote.x = x;
+          remote.y = y;
+          remote.seatId = null;
+          remote.char.setPosition(x, y);
+          remote.label.setPosition(x, y - 35);
+        }
+      }
+    };
+
     socket.on('currentPlayers', handleCurrentPlayers);
     socket.on('playerJoined', handlePlayerJoined);
     socket.on('playerMoved', handlePlayerMoved);
     socket.on('playerLeft', handlePlayerLeft);
     socket.on('playerSat', handlePlayerSat);
     socket.on('playerStood', handlePlayerStood);
+    socket.on('anoop:state', handleAnoopState);
+    socket.on('anoop:hit', handleAnoopHit);
+    socket.on('player:health', handlePlayerHealth);
+    socket.on('player:died', handlePlayerDied);
+    socket.on('player:respawned', handlePlayerRespawned);
 
     this.events.once('shutdown', () => {
       socket.off('currentPlayers', handleCurrentPlayers);
@@ -1472,6 +1617,11 @@ export default class CampusScene extends Phaser.Scene {
       socket.off('playerLeft', handlePlayerLeft);
       socket.off('playerSat', handlePlayerSat);
       socket.off('playerStood', handlePlayerStood);
+      socket.off('anoop:state', handleAnoopState);
+      socket.off('anoop:hit', handleAnoopHit);
+      socket.off('player:health', handlePlayerHealth);
+      socket.off('player:died', handlePlayerDied);
+      socket.off('player:respawned', handlePlayerRespawned);
       for (const id of this.remotePlayers.keys()) {
         removeRemotePlayer(id);
       }
@@ -1489,6 +1639,14 @@ export default class CampusScene extends Phaser.Scene {
 
     this.updateDoors(dt);
     this.updatePoolShimmer(time);
+    this.anoopBot?.update(time, dt);
+    this.emitHud?.();
+
+    if (this.localDead) {
+      this.player.body.setVelocity(0, 0);
+      this.playerChar?.update(false, 0, dt, false, 1);
+      return;
+    }
 
     if (this.chatFocused) {
       this.player.body.setVelocity(0, 0);

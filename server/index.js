@@ -121,6 +121,182 @@ if (ATRIUM_BLOCK) {
   });
 }
 const occupiedSeats = new Map(); // seatId -> socketId
+
+// Anoop bot (lives strictly inside Zenith Office, read by name from floor2-layout.json)
+const OFFICE_ROOM = (FLOOR2.rooms || []).find((r) => r.name === 'Zenith Office');
+const OFFICE_BOUNDS = OFFICE_ROOM
+  ? {
+      minX: (OFFICE_ROOM.rect[0] + 1) * TILE_SIZE + 16,
+      maxX: (OFFICE_ROOM.rect[0] + OFFICE_ROOM.rect[2] - 1) * TILE_SIZE - 16,
+      minY: (OFFICE_ROOM.rect[1] + 1) * TILE_SIZE + 20,
+      maxY: (OFFICE_ROOM.rect[1] + OFFICE_ROOM.rect[3] - 1) * TILE_SIZE - 16,
+    }
+  : null;
+const MAX_HEALTH = 10;
+const HIT_DAMAGE = 2;
+const HIT_COOLDOWN_MS = 1000;
+const HIT_RANGE = 42;
+const HEAL_DELAY_MS = 3000;
+
+const randomOfficePoint = () => {
+  if (!OFFICE_BOUNDS) return { x: 0, y: 0 };
+  return {
+    x: Math.round(OFFICE_BOUNDS.minX + Math.random() * (OFFICE_BOUNDS.maxX - OFFICE_BOUNDS.minX)),
+    y: Math.round(OFFICE_BOUNDS.minY + Math.random() * (OFFICE_BOUNDS.maxY - OFFICE_BOUNDS.minY)),
+  };
+};
+
+const anoop = OFFICE_BOUNDS
+  ? {
+      x: Math.round((OFFICE_BOUNDS.minX + OFFICE_BOUNDS.maxX) / 2),
+      y: Math.round((OFFICE_BOUNDS.minY + OFFICE_BOUNDS.maxY) / 2),
+      facing: 1,
+      angry: false,
+      targetId: null,
+      roamTarget: randomOfficePoint(),
+      lastHitAt: 0,
+    }
+  : null;
+
+function clampToOffice(val, min, max) {
+  return Math.max(min, Math.min(max, val));
+}
+
+function isPlayerInOffice(p) {
+  if (!p || !OFFICE_BOUNDS) return false;
+  if (p.room === 'Zenith Office') return true;
+  return (
+    p.x >= OFFICE_BOUNDS.minX - 12 &&
+    p.x <= OFFICE_BOUNDS.maxX + 12 &&
+    p.y >= OFFICE_BOUNDS.minY - 12 &&
+    p.y <= OFFICE_BOUNDS.maxY + 12
+  );
+}
+
+function getAnoopPublicState() {
+  if (!anoop) return null;
+  return {
+    x: Math.round(anoop.x),
+    y: Math.round(anoop.y),
+    facing: anoop.facing,
+    angry: anoop.angry,
+    targetId: anoop.targetId,
+  };
+}
+
+const ANOOP_TICK_MS = 100;
+if (anoop && OFFICE_BOUNDS) {
+  setInterval(() => {
+    const now = Date.now();
+    const dt = ANOOP_TICK_MS / 1000;
+
+    // 1. Handle out-of-office health refill for alive damaged players
+    for (const p of players.values()) {
+      if (p.isDead) continue;
+      if (isPlayerInOffice(p)) {
+        p.leftOfficeAt = 0;
+      } else if (p.health < MAX_HEALTH) {
+        if (!p.leftOfficeAt) {
+          p.leftOfficeAt = now;
+        } else if (now - p.leftOfficeAt >= HEAL_DELAY_MS) {
+          p.health = MAX_HEALTH;
+          p.leftOfficeAt = 0;
+          io.to('campus').emit('player:health', {
+            id: p.id,
+            health: p.health,
+            isDead: false,
+          });
+          broadcastState();
+        }
+      }
+    }
+
+    // 2. Find nearest alive player inside Zenith Office
+    let nearest = null;
+    let nearestDist = Infinity;
+    for (const p of players.values()) {
+      if (p.isDead || !isPlayerInOffice(p)) continue;
+      const d = Math.hypot(p.x - anoop.x, p.y - anoop.y);
+      if (d < nearestDist) {
+        nearestDist = d;
+        nearest = p;
+      }
+    }
+
+    if (nearest) {
+      anoop.angry = true;
+      anoop.targetId = nearest.id;
+      const dx = nearest.x - anoop.x;
+      const dy = nearest.y - anoop.y;
+      const dist = Math.hypot(dx, dy);
+      if (Math.abs(dx) > 1) anoop.facing = dx < 0 ? -1 : 1;
+
+      if (dist > 24) {
+        const chaseSpeed = 115;
+        anoop.x = clampToOffice(
+          anoop.x + (dx / dist) * chaseSpeed * dt,
+          OFFICE_BOUNDS.minX,
+          OFFICE_BOUNDS.maxX,
+        );
+        anoop.y = clampToOffice(
+          anoop.y + (dy / dist) * chaseSpeed * dt,
+          OFFICE_BOUNDS.minY,
+          OFFICE_BOUNDS.maxY,
+        );
+      }
+
+      if (dist <= HIT_RANGE && now - anoop.lastHitAt >= HIT_COOLDOWN_MS) {
+        anoop.lastHitAt = now;
+        nearest.health = Math.max(0, nearest.health - HIT_DAMAGE);
+        nearest.leftOfficeAt = 0;
+        io.to('campus').emit('anoop:hit', {
+          targetId: nearest.id,
+          damage: HIT_DAMAGE,
+          health: nearest.health,
+          x: Math.round(anoop.x),
+          y: Math.round(anoop.y),
+        });
+        if (nearest.health <= 0) {
+          nearest.isDead = true;
+          if (nearest.seatId) {
+            if (occupiedSeats.get(nearest.seatId) === nearest.id) {
+              occupiedSeats.delete(nearest.seatId);
+            }
+            nearest.seatId = null;
+          }
+          io.to('campus').emit('player:died', { id: nearest.id });
+        }
+        broadcastState();
+      }
+    } else {
+      anoop.angry = false;
+      anoop.targetId = null;
+      const dx = anoop.roamTarget.x - anoop.x;
+      const dy = anoop.roamTarget.y - anoop.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist < 10) {
+        anoop.roamTarget = randomOfficePoint();
+      } else {
+        const roamSpeed = 48;
+        if (Math.abs(dx) > 1) anoop.facing = dx < 0 ? -1 : 1;
+        anoop.x = clampToOffice(
+          anoop.x + (dx / dist) * roamSpeed * dt,
+          OFFICE_BOUNDS.minX,
+          OFFICE_BOUNDS.maxX,
+        );
+        anoop.y = clampToOffice(
+          anoop.y + (dy / dist) * roamSpeed * dt,
+          OFFICE_BOUNDS.minY,
+          OFFICE_BOUNDS.maxY,
+        );
+      }
+    }
+
+    if (players.size > 0) {
+      io.to('campus').emit('anoop:state', getAnoopPublicState());
+    }
+  }, ANOOP_TICK_MS).unref();
+}
 const SPAWN_POINT = {
   x: Math.round((FLOOR2.spawn?.[0] ?? 13) * TILE_SIZE + TILE_SIZE / 2),
   y: Math.round((FLOOR2.spawn?.[1] ?? 95) * TILE_SIZE + TILE_SIZE / 2),
@@ -236,12 +412,16 @@ io.on('connection', (socket) => {
       room: SPAWN_POINT.room,
       seatId: null,
       sitFacing: 1,
+      health: MAX_HEALTH,
+      isDead: false,
+      leftOfficeAt: 0,
     };
 
     players.set(socket.id, player);
     socket.join('campus');
     pruneExpiredChats();
     socket.emit('currentPlayers', Array.from(players.values()));
+    if (anoop) socket.emit('anoop:state', getAnoopPublicState());
     socket.emit('chat:history', chatHistory);
     socket.broadcast.emit('playerJoined', player);
     broadcastState();
@@ -249,7 +429,7 @@ io.on('connection', (socket) => {
 
   socket.on('move', ({ x, y, room } = {}) => {
     const player = players.get(socket.id);
-    if (!player) return;
+    if (!player || player.isDead) return;
 
     const nextRoom = typeof room === 'string' || room === null ? room : player.room;
     const prevRoom = player.room;
@@ -342,6 +522,26 @@ io.on('connection', (socket) => {
     if (releaseSeat(player)) {
       broadcastState();
     }
+  });
+
+  socket.on('player:respawn', () => {
+    const player = players.get(socket.id);
+    if (!player || !player.isDead) return;
+    releaseSeat(player);
+    player.isDead = false;
+    player.health = MAX_HEALTH;
+    player.leftOfficeAt = 0;
+    player.x = SPAWN_POINT.x;
+    player.y = SPAWN_POINT.y;
+    player.room = SPAWN_POINT.room;
+    io.to('campus').emit('player:respawned', {
+      id: player.id,
+      x: player.x,
+      y: player.y,
+      room: player.room,
+      health: player.health,
+    });
+    broadcastState();
   });
 
   socket.on('disconnect', (reason) => {
