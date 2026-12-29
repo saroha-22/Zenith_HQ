@@ -1,140 +1,153 @@
-export const MAP_COLS = 25;
-export const MAP_ROWS = 18;
-export const TILE_SIZE = 32;
-export const MAP_WIDTH = MAP_COLS * TILE_SIZE; // 800
-export const MAP_HEIGHT = MAP_ROWS * TILE_SIZE; // 576
+import layout from './floor2-layout.json' with { type: 'json' };
+
+export const TILE_SIZE = layout.tileSize || 32;
+export const MAP_COLS = layout.width;
+export const MAP_ROWS = layout.height;
+export const MAP_WIDTH = MAP_COLS * TILE_SIZE;
+export const MAP_HEIGHT = MAP_ROWS * TILE_SIZE;
 
 export const SPAWN_POINT = {
-  x: 12 * TILE_SIZE + TILE_SIZE / 2, // col 12 center = 400
-  y: 14 * TILE_SIZE + TILE_SIZE / 2, // row 14 center = 464
+  x: layout.spawn[0] * TILE_SIZE + TILE_SIZE / 2,
+  y: layout.spawn[1] * TILE_SIZE + TILE_SIZE / 2,
 };
 
-export const ROOMS = [
-  {
-    id: 'library',
-    name: 'Library',
-    isStudyRoom: false,
-    color: 0x3b2f2f,
-    bounds: { minCol: 1, maxCol: 11, minRow: 1, maxRow: 5 },
-    labelPos: { x: 6 * TILE_SIZE, y: 1.5 * TILE_SIZE },
-  },
-  {
-    id: 'classroom',
-    name: 'Classroom',
-    isStudyRoom: false,
-    color: 0x1e3a5f,
-    bounds: { minCol: 13, maxCol: 23, minRow: 1, maxRow: 5 },
-    labelPos: { x: 18 * TILE_SIZE, y: 1.5 * TILE_SIZE },
-  },
-  {
-    id: 'corridor',
-    name: 'Corridor',
-    isStudyRoom: false,
-    color: 0x263244,
-    bounds: { minCol: 1, maxCol: 23, minRow: 7, maxRow: 10 },
-    labelPos: { x: 12.5 * TILE_SIZE, y: 9 * TILE_SIZE },
-  },
-  {
-    id: 'study_a',
-    name: 'Study Room A',
-    isStudyRoom: true,
-    color: 0x134e4a,
-    bounds: { minCol: 1, maxCol: 7, minRow: 12, maxRow: 16 },
-    labelPos: { x: 4.5 * TILE_SIZE, y: 12.6 * TILE_SIZE },
-  },
-  {
-    id: 'entrance',
-    name: 'Entrance',
-    isStudyRoom: false,
-    color: 0x423824,
-    bounds: { minCol: 9, maxCol: 15, minRow: 12, maxRow: 16 },
-    labelPos: { x: 12.5 * TILE_SIZE, y: 12.6 * TILE_SIZE },
-  },
-  {
-    id: 'study_b',
-    name: 'Study Room B',
-    isStudyRoom: true,
-    color: 0x312e81,
-    bounds: { minCol: 17, maxCol: 23, minRow: 12, maxRow: 16 },
-    labelPos: { x: 20.5 * TILE_SIZE, y: 12.6 * TILE_SIZE },
-  },
-];
+export const WALKABLE_RECTS = layout.walkable.map(([x, y, w, h]) => ({ x, y, w, h }));
+
+export const BLOCKS = layout.blocks.map((b, i) => ({
+  id: `${b.type}_${i}`,
+  type: b.type,
+  rect: b.rect,
+  x: b.rect[0],
+  y: b.rect[1],
+  w: b.rect[2],
+  h: b.rect[3],
+}));
+
+export const ROOMS = layout.rooms.map((room, i) => {
+  const [rx, ry, rw, rh] = room.rect;
+  const isClosed = room.side === null;
+  return {
+    id: `${room.name.toLowerCase().replace(/[^a-z0-9]+/g, '_')}_${i}`,
+    name: room.name,
+    type: room.type,
+    side: room.side,
+    isClosed,
+    isStudyRoom: !isClosed && room.type === 'study',
+    rect: room.rect,
+    door: room.door || null,
+    bounds: {
+      minCol: rx,
+      maxCol: rx + rw - 1,
+      minRow: ry,
+      maxRow: ry + rh - 1,
+    },
+    labelPos: {
+      x: (rx + rw / 2) * TILE_SIZE,
+      y: (ry + rh / 2) * TILE_SIZE,
+    },
+  };
+});
 
 export const STUDY_ROOMS = ROOMS.filter((room) => room.isStudyRoom);
+export const STUDY_ROOM_NAMES = new Set(STUDY_ROOMS.map((room) => room.name));
 
-const DOOR_TILES = new Set([
-  // Library door (row 6, cols 5-6)
-  '5,6',
-  '6,6',
-  // Classroom door (row 6, cols 17-18)
-  '17,6',
-  '18,6',
-  // Study Room A door (row 11, cols 3-4)
-  '3,11',
-  '4,11',
-  // Entrance opening (row 11, cols 11-13)
-  '11,11',
-  '12,11',
-  '13,11',
-  // Study Room B door (row 11, cols 19-20)
-  '19,11',
-  '20,11',
-]);
+export const DOORS = ROOMS.filter((room) => room.door && !room.isClosed).map((room) => {
+  const [dx, dy, dw, dh] = room.door;
+  return {
+    id: `door_${room.id}`,
+    roomName: room.name,
+    side: room.side,
+    x: dx,
+    y: dy,
+    w: dw,
+    h: dh,
+    cx: (dx + dw / 2) * TILE_SIZE,
+    cy: (dy + dh / 2) * TILE_SIZE,
+    widthPx: dw * TILE_SIZE,
+    heightPx: dh * TILE_SIZE,
+  };
+});
 
 export function buildMapGrid() {
-  const grid = [];
+  const grid = Array.from({ length: MAP_ROWS }, () =>
+    Array.from({ length: MAP_COLS }, () => 'void'),
+  );
 
-  for (let row = 0; row < MAP_ROWS; row++) {
-    const rowTiles = [];
-    for (let col = 0; col < MAP_COLS; col++) {
-      // Outer boundary walls
-      if (row === 0 || row === MAP_ROWS - 1 || col === 0 || col === MAP_COLS - 1) {
-        rowTiles.push('wall');
-        continue;
-      }
-
-      // Doors
-      if (DOOR_TILES.has(`${col},${row}`)) {
-        rowTiles.push('door');
-        continue;
-      }
-
-      // Top horizontal wall separating top rooms from corridor (row 6)
-      if (row === 6) {
-        rowTiles.push('wall');
-        continue;
-      }
-
-      // Vertical wall separating Library and Classroom (col 12, rows 1-5)
-      if (row >= 1 && row <= 5 && col === 12) {
-        rowTiles.push('wall');
-        continue;
-      }
-
-      // Bottom horizontal wall separating corridor from bottom rooms (row 11)
-      if (row === 11) {
-        rowTiles.push('wall');
-        continue;
-      }
-
-      // Vertical walls separating Study Room A, Entrance, Study Room B (cols 8 and 16, rows 12-16)
-      if (row >= 12 && row <= 16 && (col === 8 || col === 16)) {
-        rowTiles.push('wall');
-        continue;
-      }
-
-      // Interior floors
-      if (row >= 1 && row <= 5) {
-        rowTiles.push(col < 12 ? 'library' : 'classroom');
-      } else if (row >= 7 && row <= 10) {
-        rowTiles.push('corridor');
-      } else {
-        if (col < 8) rowTiles.push('study_a');
-        else if (col < 16) rowTiles.push('entrance');
-        else rowTiles.push('study_b');
+  // 1. Mark walkways
+  for (const r of WALKABLE_RECTS) {
+    for (let row = r.y; row < r.y + r.h; row++) {
+      for (let col = r.x; col < r.x + r.w; col++) {
+        if (row >= 0 && row < MAP_ROWS && col >= 0 && col < MAP_COLS) {
+          grid[row][col] = 'walkway';
+        }
       }
     }
-    grid.push(rowTiles);
+  }
+
+  // 2. Mark room interiors
+  for (const room of ROOMS) {
+    const [rx, ry, rw, rh] = room.rect;
+    for (let row = ry; row < ry + rh; row++) {
+      for (let col = rx; col < rx + rw; col++) {
+        if (row >= 0 && row < MAP_ROWS && col >= 0 && col < MAP_COLS) {
+          grid[row][col] = room.isClosed ? 'closed' : `room:${room.type}`;
+        }
+      }
+    }
+  }
+
+  // 3. Draw 1-tile walls around every room perimeter
+  for (const room of ROOMS) {
+    const [rx, ry, rw, rh] = room.rect;
+    for (let row = ry; row < ry + rh; row++) {
+      for (let col = rx; col < rx + rw; col++) {
+        const onEdge =
+          row === ry || row === ry + rh - 1 || col === rx || col === rx + rw - 1;
+        if (onEdge && row >= 0 && row < MAP_ROWS && col >= 0 && col < MAP_COLS) {
+          grid[row][col] = 'wall';
+        }
+      }
+    }
+  }
+
+  // 4. Carve doors into open room walls
+  for (const door of DOORS) {
+    for (let row = door.y; row < door.y + door.h; row++) {
+      for (let col = door.x; col < door.x + door.w; col++) {
+        if (row >= 0 && row < MAP_ROWS && col >= 0 && col < MAP_COLS) {
+          grid[row][col] = 'door';
+        }
+      }
+    }
+  }
+
+  // 5. Mark impassable blocks (atrium, lift, stairs)
+  for (const block of BLOCKS) {
+    for (let row = block.y; row < block.y + block.h; row++) {
+      for (let col = block.x; col < block.x + block.w; col++) {
+        if (row >= 0 && row < MAP_ROWS && col >= 0 && col < MAP_COLS) {
+          grid[row][col] = block.type;
+        }
+      }
+    }
+  }
+
+  // 6. Seal any walkway edges touching void so players stay inside the building
+  const isWalkway = (r, c) =>
+    r >= 0 && r < MAP_ROWS && c >= 0 && c < MAP_COLS && grid[r][c] === 'walkway';
+
+  for (let row = 0; row < MAP_ROWS; row++) {
+    for (let col = 0; col < MAP_COLS; col++) {
+      if (grid[row][col] !== 'void') continue;
+      if (
+        isWalkway(row - 1, col) ||
+        isWalkway(row + 1, col) ||
+        isWalkway(row, col - 1) ||
+        isWalkway(row, col + 1)
+      ) {
+        grid[row][col] = 'wall';
+      }
+    }
   }
 
   return grid;
@@ -145,6 +158,7 @@ export function getRoomAtPosition(x, y) {
   const row = Math.floor(y / TILE_SIZE);
 
   for (const room of ROOMS) {
+    if (room.isClosed) continue;
     const { minCol, maxCol, minRow, maxRow } = room.bounds;
     if (col >= minCol && col <= maxCol && row >= minRow && row <= maxRow) {
       return room;

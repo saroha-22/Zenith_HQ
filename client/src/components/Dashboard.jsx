@@ -66,7 +66,7 @@ export default function Dashboard({
           <div className="dashboard-panel">
             <h2 className="panel-title">Campus Areas</h2>
             <ul className="dashboard-rooms">
-              {ROOMS.map((room) => (
+              {ROOMS.filter((room) => !room.isClosed).map((room) => (
                 <li key={room.id} className="dashboard-room-item">
                   <span>{room.name}</span>
                   {room.isStudyRoom && (
@@ -82,7 +82,7 @@ export default function Dashboard({
             <ul className="dashboard-tips">
               <li>Use <strong>Arrow keys</strong> or <strong>WASD</strong> to walk around.</li>
               <li>The camera smoothly follows your avatar across campus.</li>
-              <li>Walk into <strong>Study Room A</strong> or <strong>Study Room B</strong> to join automatically.</li>
+              <li>Walk into any <strong>Study</strong> pod to join automatically.</li>
               <li>Your name and avatar are saved automatically in your browser and Supabase.</li>
             </ul>
           </div>

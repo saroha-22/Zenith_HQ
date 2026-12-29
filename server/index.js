@@ -1,6 +1,36 @@
 const http = require('http');
+const fs = require('fs');
+const path = require('path');
 const express = require('express');
 const { Server } = require('socket.io');
+
+function loadFloor2Layout() {
+  const candidates = [
+    path.join(__dirname, 'floor2-layout.json'),
+    path.join(__dirname, '..', 'client', 'src', 'game', 'floor2-layout.json'),
+  ];
+  for (const file of candidates) {
+    try {
+      if (fs.existsSync(file)) {
+        return JSON.parse(fs.readFileSync(file, 'utf8'));
+      }
+    } catch (err) {
+      console.warn(`Could not read layout from ${file}:`, err.message);
+    }
+  }
+  return {
+    tileSize: 32,
+    width: 44,
+    height: 100,
+    spawn: [13, 95],
+    rooms: [],
+  };
+}
+
+const FLOOR2 = loadFloor2Layout();
+const TILE_SIZE = FLOOR2.tileSize || 32;
+const MAP_WIDTH = (FLOOR2.width || 44) * TILE_SIZE;
+const MAP_HEIGHT = (FLOOR2.height || 100) * TILE_SIZE;
 
 const PORT = process.env.PORT || 3001;
 const CLIENT_URL = (process.env.CLIENT_URL || 'http://localhost:5173').replace(/\/$/, '');
@@ -64,8 +94,16 @@ const LEGACY_FACE_TO_CHARACTER = {
   '🐱': 'kurta',
   '🦊': 'sports',
 };
-const STUDY_ROOMS = new Set(['Study Room A', 'Study Room B']);
-const SPAWN_POINT = { x: 400, y: 464, room: 'Entrance' };
+const STUDY_ROOMS = new Set(
+  (FLOOR2.rooms || [])
+    .filter((r) => r.side !== null && r.type === 'study')
+    .map((r) => r.name),
+);
+const SPAWN_POINT = {
+  x: Math.round((FLOOR2.spawn?.[0] ?? 13) * TILE_SIZE + TILE_SIZE / 2),
+  y: Math.round((FLOOR2.spawn?.[1] ?? 95) * TILE_SIZE + TILE_SIZE / 2),
+  room: 'Corridor',
+};
 const MIN_MOVE_INTERVAL_MS = 35;
 const STATE_DEBOUNCE_MS = 50;
 const CHAT_MAX_LEN = 200;
@@ -198,8 +236,12 @@ io.on('connection', (socket) => {
     }
     lastMoveAt.set(socket.id, now);
 
-    if (typeof x === 'number' && Number.isFinite(x)) player.x = Math.round(x);
-    if (typeof y === 'number' && Number.isFinite(y)) player.y = Math.round(y);
+    if (typeof x === 'number' && Number.isFinite(x)) {
+      player.x = Math.max(0, Math.min(MAP_WIDTH, Math.round(x)));
+    }
+    if (typeof y === 'number' && Number.isFinite(y)) {
+      player.y = Math.max(0, Math.min(MAP_HEIGHT, Math.round(y)));
+    }
     player.room = nextRoom;
 
     const payload = {

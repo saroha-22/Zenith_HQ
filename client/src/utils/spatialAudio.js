@@ -1,4 +1,6 @@
-export const STUDY_ROOM_NAMES = new Set(['Study Room A', 'Study Room B']);
+import { STUDY_ROOM_NAMES } from '../game/campusMap.js';
+
+export { STUDY_ROOM_NAMES };
 export const FULL_VOLUME_DISTANCE = 48; // ~1.5 tiles
 export const MAX_HEAR_DISTANCE = 260; // ~8 tiles
 

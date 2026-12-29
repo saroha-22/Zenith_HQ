@@ -105,7 +105,7 @@ export default function App() {
   const [error, setError] = useState('');
   const [socket, setSocket] = useState(null);
   const [players, setPlayers] = useState([]);
-  const [currentRoom, setCurrentRoom] = useState('Entrance');
+  const [currentRoom, setCurrentRoom] = useState('Corridor');
   const [joinedStudyRoom, setJoinedStudyRoom] = useState(null);
   const [studyRoomMembers, setStudyRoomMembers] = useState([]);
   const joinedStudyRoomRef = useRef(null);
@@ -181,7 +181,7 @@ export default function App() {
       return;
     }
     setError('');
-    setCurrentRoom('Entrance');
+    setCurrentRoom('Corridor');
     try {
       localStorage.setItem('avatar', JSON.stringify(avatar));
     } catch {
@@ -195,7 +195,7 @@ export default function App() {
   };
 
   const handleEnterCampus = () => {
-    setCurrentRoom('Entrance');
+    setCurrentRoom('Corridor');
     setScreen('campus');
   };
 
@@ -333,7 +333,7 @@ export default function App() {
             />
           </div>
           <p className="campus-hint">
-            Use Arrow keys or WASD to move. Walk into Study Room A or B to join!
+            Use Arrow keys, WASD, or joystick to move. Walk into any Study pod to join!
           </p>
         </div>
 

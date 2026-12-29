@@ -2,7 +2,9 @@ import { useEffect, useRef } from 'react';
 import Phaser from 'phaser';
 import CampusScene from '../game/CampusScene';
 import TouchJoystick from './TouchJoystick';
-import { MAP_WIDTH, MAP_HEIGHT } from '../game/campusMap';
+
+const VIEW_WIDTH = 800;
+const VIEW_HEIGHT = 576;
 
 export default function CampusCanvas({ playerName, socket, onRoomChange }) {
   const containerRef = useRef(null);
@@ -12,15 +14,15 @@ export default function CampusCanvas({ playerName, socket, onRoomChange }) {
 
     const config = {
       type: Phaser.AUTO,
-      width: MAP_WIDTH,
-      height: MAP_HEIGHT,
+      width: VIEW_WIDTH,
+      height: VIEW_HEIGHT,
       parent: containerRef.current,
       backgroundColor: '#0f172a',
       scale: {
         mode: Phaser.Scale.FIT,
         autoCenter: Phaser.Scale.CENTER_BOTH,
-        width: MAP_WIDTH,
-        height: MAP_HEIGHT,
+        width: VIEW_WIDTH,
+        height: VIEW_HEIGHT,
       },
       physics: {
         default: 'arcade',
