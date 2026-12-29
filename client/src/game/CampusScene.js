@@ -289,21 +289,29 @@ export default class CampusScene extends Phaser.Scene {
   }
 
   drawBlocks() {
+    this.atriumPool = null;
+    this.poolShimmer = null;
+
     for (const block of BLOCKS) {
+      if (block.type === 'atrium') {
+        this.drawAtrium(block);
+        continue;
+      }
+
       const cx = (block.x + block.w / 2) * TILE_SIZE;
       const cy = (block.y + block.h / 2) * TILE_SIZE;
       const w = block.w * TILE_SIZE;
       const h = block.h * TILE_SIZE;
 
       const outline = this.add.graphics().setDepth(1);
-      outline.lineStyle(2, block.type === 'atrium' ? 0x334155 : 0x94a3b8, 0.7);
+      outline.lineStyle(2, 0x94a3b8, 0.7);
       outline.strokeRect(block.x * TILE_SIZE + 2, block.y * TILE_SIZE + 2, w - 4, h - 4);
 
       if (w >= 48 || h >= 48) {
         this.add
           .text(cx, cy, BLOCK_LABELS[block.type] || block.type.toUpperCase(), {
             fontFamily: 'Inter, Segoe UI, sans-serif',
-            fontSize: block.type === 'atrium' ? '15px' : '11px',
+            fontSize: '11px',
             fontStyle: 'bold',
             color: '#cbd5e1',
             stroke: '#0f172a',
@@ -312,6 +320,213 @@ export default class CampusScene extends Phaser.Scene {
           .setOrigin(0.5)
           .setDepth(2);
       }
+    }
+  }
+
+  drawAtrium(block) {
+    const ax = block.x * TILE_SIZE;
+    const ay = block.y * TILE_SIZE;
+    const aw = block.w * TILE_SIZE;
+    const ah = block.h * TILE_SIZE;
+    const cx = ax + aw / 2;
+
+    const g = this.add.graphics().setDepth(1);
+
+    // 1. Bright artificial grass with faint horizontal stripes (slightly darker for 2nd-floor depth)
+    const stripeH = 24;
+    for (let sy = 0; sy < ah; sy += stripeH) {
+      const sh = Math.min(stripeH, ah - sy);
+      const isLight = Math.floor(sy / stripeH) % 2 === 0;
+      g.fillStyle(isLight ? 0x269249 : 0x207f3f, 1);
+      g.fillRect(ax, ay + sy, aw, sh);
+    }
+
+    // 2. Top end (near the two lifts): shallow blue pool + stone-brick water wall
+    const poolX = ax + 24;
+    const poolY = ay + 14;
+    const poolW = aw - 48;
+    const poolH = 82;
+    g.fillStyle(0x475569, 1);
+    g.fillRoundedRect(poolX - 4, poolY - 4, poolW + 8, poolH + 8, 4);
+    g.fillStyle(0x1d6fa5, 1);
+    g.fillRect(poolX, poolY, poolW, poolH);
+    g.fillStyle(0x38bdf8, 0.32);
+    g.fillRect(poolX + 6, poolY + 18, poolW - 12, poolH - 24);
+
+    // Stone-brick water wall along the top edge of the pool
+    const wallH = 20;
+    g.fillStyle(0x57534e, 1);
+    g.fillRect(poolX, poolY, poolW, wallH);
+    for (let row = 0; row < 2; row++) {
+      const by = poolY + row * 10;
+      const offset = row % 2 === 0 ? 0 : 12;
+      for (let bx = poolX + offset; bx < poolX + poolW - 4; bx += 24) {
+        const bw = Math.min(22, poolX + poolW - bx - 1);
+        g.fillStyle(row === 0 ? 0x78716c : 0x6b655f, 1);
+        g.fillRect(bx, by + 1, bw, 8);
+      }
+    }
+    // Gentle white foam line where water meets pool
+    g.fillStyle(0xe0f2fe, 0.55);
+    g.fillRect(poolX + 8, poolY + wallH + 1, poolW - 16, 3);
+
+    this.atriumPool = { x: poolX + 6, y: poolY + wallH + 8, w: poolW - 12, h: poolH - wallH - 12 };
+    this.poolShimmer = this.add.graphics().setDepth(2);
+
+    // 3. Grey granite path crossing horizontally in the lower third
+    const pathY = ay + Math.round(ah * 0.68);
+    const pathH = 60;
+    g.fillStyle(0x6e7681, 1);
+    g.fillRect(ax + 10, pathY, aw - 20, pathH);
+    g.lineStyle(1, 0x334155, 0.45);
+    for (let px = ax + 42; px < ax + aw - 12; px += 32) {
+      g.lineBetween(px, pathY, px, pathY + pathH);
+    }
+    g.lineBetween(ax + 10, pathY + pathH / 2, ax + aw - 10, pathY + pathH / 2);
+    for (let i = 0; i < 18; i++) {
+      const sx = ax + 16 + ((i * 37) % (aw - 32));
+      const sy = pathY + 6 + ((i * 19) % (pathH - 12));
+      g.fillStyle(i % 2 === 0 ? 0xcbd5e1 : 0x334155, 0.3);
+      g.fillRect(sx, sy, 2, 2);
+    }
+
+    // 4. Long grey planters with green shrubs along left & right edges
+    const drawSidePlanter = (px, py, pw, ph) => {
+      g.fillStyle(0x0f172a, 0.28);
+      g.fillRect(px + 2, py + 3, pw, ph);
+      g.fillStyle(0x64748b, 1);
+      g.fillRect(px, py, pw, ph);
+      g.fillStyle(0x475569, 1);
+      g.fillRect(px + 3, py + 3, pw - 6, ph - 6);
+      // Shrub clusters
+      for (let sy = py + 12; sy < py + ph - 8; sy += 20) {
+        g.fillStyle(0x14532d, 0.95);
+        g.fillCircle(px + pw / 2, sy + 1, 7.5);
+        g.fillStyle(0x16a34a, 0.95);
+        g.fillCircle(px + pw / 2 - 1, sy - 1, 6);
+        g.fillStyle(0x4ade80, 0.55);
+        g.fillCircle(px + pw / 2 - 2.5, sy - 2.5, 2.6);
+      }
+    };
+
+    const sideW = 22;
+    const upperTop = poolY + poolH + 22;
+    const upperH = pathY - upperTop - 16;
+    const lowerTop = pathY + pathH + 16;
+    const lowerH = ay + ah - lowerTop - 18;
+    drawSidePlanter(ax + 16, upperTop, sideW, upperH);
+    drawSidePlanter(ax + aw - 16 - sideW, upperTop, sideW, upperH);
+    drawSidePlanter(ax + 16, lowerTop, sideW, lowerH);
+    drawSidePlanter(ax + aw - 16 - sideW, lowerTop, sideW, lowerH);
+
+    // 5. Three square grey stone planters in a vertical line, each with a small palm
+    const palmYs = [ay + 185, ay + 285, ay + 385];
+    const pSize = 44;
+    for (const py of palmYs) {
+      const px = cx - pSize / 2;
+      const topY = py - pSize / 2;
+      g.fillStyle(0x0f172a, 0.3);
+      g.fillRect(px + 3, topY + 4, pSize, pSize);
+      g.fillStyle(0x78716c, 1);
+      g.fillRect(px, topY, pSize, pSize);
+      g.lineStyle(1.5, 0x44403c, 1);
+      g.strokeRect(px, topY, pSize, pSize);
+      // Soil bed
+      g.fillStyle(0x3f2e21, 1);
+      g.fillRect(px + 6, topY + 6, pSize - 12, pSize - 12);
+      // Radiating palm fronds (top-down)
+      for (let i = 0; i < 8; i++) {
+        const ang = (i * Math.PI) / 4;
+        const fx = cx + Math.cos(ang) * 16;
+        const fy = py + Math.sin(ang) * 16;
+        g.lineStyle(5, 0x15803d, 0.95);
+        g.lineBetween(cx, py, fx, fy);
+        g.lineStyle(2.5, 0x4ade80, 0.7);
+        g.lineBetween(cx, py, cx + Math.cos(ang) * 12, py + Math.sin(ang) * 12);
+      }
+      // Center crown
+      g.fillStyle(0x713f12, 1);
+      g.fillCircle(cx, py, 3.8);
+    }
+
+    // 6. Soft depth shadow along inside edges (shows atrium is 1 floor below)
+    g.fillStyle(0x020617, 0.28);
+    g.fillRect(ax, ay, aw, 12);
+    g.fillRect(ax, ay, 10, ah);
+    g.fillRect(ax + aw - 10, ay, 10, ah);
+    g.fillRect(ax, ay + ah - 10, aw, 10);
+
+    // 7. Orange parapet with speckled grey granite top + small hanging plants
+    const pg = this.add.graphics().setDepth(3);
+    const rim = 10;
+    // Orange outer face
+    pg.fillStyle(0xea580c, 1);
+    pg.fillRect(ax - rim, ay - rim, aw + rim * 2, rim);
+    pg.fillRect(ax - rim, ay + ah, aw + rim * 2, rim);
+    pg.fillRect(ax - rim, ay, rim, ah);
+    pg.fillRect(ax + aw, ay, rim, ah);
+    // Speckled grey granite top cap
+    const cap = 5;
+    pg.fillStyle(0x94a3b8, 1);
+    pg.fillRect(ax - rim + 2, ay - rim + 2, aw + rim * 2 - 4, cap);
+    pg.fillRect(ax - rim + 2, ay + ah + 2, aw + rim * 2 - 4, cap);
+    pg.fillRect(ax - rim + 2, ay, cap, ah);
+    pg.fillRect(ax + aw + 2, ay, cap, ah);
+    for (let sx = ax; sx < ax + aw; sx += 14) {
+      pg.fillStyle(0x334155, 0.4);
+      pg.fillRect(sx, ay - rim + 3, 2, 2);
+      pg.fillRect(sx + 5, ay + ah + 4, 2, 2);
+    }
+    for (let sy = ay + 12; sy < ay + ah - 12; sy += 16) {
+      pg.fillStyle(0x334155, 0.4);
+      pg.fillRect(ax - rim + 3, sy, 2, 2);
+      pg.fillRect(ax + aw + 4, sy + 6, 2, 2);
+    }
+
+    // Small hanging plants draped slightly inward along parapet
+    const drawHangingPlant = (hx, hy) => {
+      pg.fillStyle(0x166534, 0.95);
+      pg.fillCircle(hx, hy, 5);
+      pg.fillStyle(0x22c55e, 0.9);
+      pg.fillCircle(hx - 2, hy + 2, 3.2);
+      pg.fillCircle(hx + 2.5, hy + 1.5, 2.8);
+    };
+    for (let hy = ay + 48; hy < ay + ah - 40; hy += 96) {
+      drawHangingPlant(ax + 1, hy);
+      drawHangingPlant(ax + aw - 1, hy + 32);
+    }
+    for (let hx = ax + 56; hx < ax + aw - 40; hx += 72) {
+      drawHangingPlant(hx, ay + ah - 1);
+    }
+
+    // 8. Round off-white columns with grey bases, evenly spaced on parapet (never blocking doors/paths)
+    const colRows = [ay - 5, ay + ah * 0.25, ay + ah * 0.5, ay + ah * 0.75, ay + ah + 5];
+    for (const cyPos of colRows) {
+      for (const cxPos of [ax - 5, ax + aw + 5]) {
+        pg.fillStyle(0x0f172a, 0.3);
+        pg.fillCircle(cxPos + 1.5, cyPos + 2, 9.5);
+        pg.fillStyle(0x64748b, 1);
+        pg.fillCircle(cxPos, cyPos, 9);
+        pg.fillStyle(0xf1f5f9, 1);
+        pg.fillCircle(cxPos, cyPos, 6.2);
+        pg.lineStyle(1, 0x94a3b8, 0.8);
+        pg.strokeCircle(cxPos, cyPos, 6.2);
+      }
+    }
+  }
+
+  updatePoolShimmer(time) {
+    if (!this.poolShimmer || !this.atriumPool) return;
+    const { x, y, w, h } = this.atriumPool;
+    const sg = this.poolShimmer;
+    sg.clear();
+    sg.fillStyle(0xe0f2fe, 0.28);
+    for (let i = 0; i < 4; i++) {
+      const ly = y + 6 + (i * (h - 10)) / 3;
+      const wave = Math.sin(time * 0.002 + i * 1.4) * 14;
+      const barW = 46 + (i % 2) * 20;
+      const lx = x + w / 2 - barW / 2 + wave;
+      sg.fillRect(lx, ly, barW, 2.5);
     }
   }
 
@@ -623,6 +838,7 @@ export default class CampusScene extends Phaser.Scene {
     }
 
     this.updateDoors(dt);
+    this.updatePoolShimmer(time);
 
     if (this.chatFocused) {
       this.player.body.setVelocity(0, 0);
