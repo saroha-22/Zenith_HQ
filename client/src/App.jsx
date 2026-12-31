@@ -18,7 +18,7 @@ import { supabase } from './utils/supabase';
 const SERVER_URL = import.meta.env.VITE_SERVER_URL || 'http://localhost:3001';
 const STUDY_ROOM_NAMES = new Set(STUDY_ROOMS.map((r) => r.name));
 // Toggle to false and push to bring the live website back online
-const SITE_OFFLINE = true;
+const SITE_OFFLINE = false;
 
 function savedAvatar() {
   try {
